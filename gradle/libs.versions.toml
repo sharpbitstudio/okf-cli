@@ -1,6 +1,6 @@
 [versions]
 
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 
 # SnakeYAML parses OKF frontmatter and okf.yaml (runtime dependency of the published jar).
 snakeyaml = "2.7"
