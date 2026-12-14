@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.0.2 — 2026-12-15
+
+Bug fixes in the jar for very long or deeply nested input; no new `okf.yaml` keys, command-line flags or defaults.
+On such code spans, `hub:` and `base_ref` values, `code_paths` globs and `Docs-Impact:` values, okf stopped with a
+`StackOverflowError`, ran out of memory or took seconds to minutes; the entries below give the cases that are fixed
+and the limit that remains. `okf impact` now applies `code_paths` globs that it silently ignored before (thousands
+of wildcards, braces nested a few thousand levels deep, dozens of groups that repeat alternatives), so it can report
+a document that 1.0.1 passed over. A repository takes the fixes with `./okfw --update 1.0.2`; the launcher is the
+same as in 1.0.0 and 1.0.1, so in a repository set up with one of them only the pin file changes. The GitHub Actions
+are the same as in 1.0.1, so a workflow needs no new `uses:` reference for these fixes; the xcheck action runs the
+version the hub pins.
 
 - Fix: `okf check` and `okf xcheck` no longer stop with a `StackOverflowError` (a Java stack trace and exit `1`) on
   a code span with a few thousand path segments or line numbers (`a/a/…/x.kt`, `x.kt:1,1,…`) or a `hub:` value of
