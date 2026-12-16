@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- The `all` jar bundles the Kotlin Standard Library 2.5.0 instead of 2.4.21, and okf-cli's classes are compiled
+  with Kotlin 2.5.0, still for Java 17. okf-cli's source code is unchanged, and the commands give the same
+  findings, exit codes and generated indexes as before. The bundled components and their licences are the same
+  as before. Kotlin API: the classes carry Kotlin 2.5 metadata, so code compiled against the jar needs Kotlin
+  2.4.0 or later instead of 2.3.0, and they call a standard library function that is new in 2.5.0, so loaded
+  without the bundled standard library they need version 2.5.0 or later of it.
+
 ## 1.0.2 — 2026-12-15
 
 Bug fixes in the jar for very long or deeply nested input; no new `okf.yaml` keys, command-line flags or defaults.
