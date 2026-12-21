@@ -335,7 +335,7 @@ internal class OkfInit(private val out: PrintStream, private val err: PrintStrea
 internal fun writeAll(repo: File, block: (RepoFiles) -> Unit) {
     val files = RepoFiles(repo)
     fun failed(reason: String): Nothing {
-        files.created.asReversed().forEach { runCatching { Files.deleteIfExists(it.toPath()) } }
+        files.created.asReversed().forEach { val _ = runCatching { Files.deleteIfExists(it.toPath()) } }
         throw OkfException("cannot write ${files.current}: $reason; the files created by this run were removed")
     }
     try {
