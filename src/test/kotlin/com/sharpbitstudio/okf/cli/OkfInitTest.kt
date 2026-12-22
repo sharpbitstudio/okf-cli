@@ -57,7 +57,7 @@ class OkfInitTest {
                 "---\n" +
                 "# Documentation\n" +
                 "\n" +
-                "This directory is an [OKF](https://github.com/GoogleCloudPlatform/open-knowledge-format) bundle, checked by\n" +
+                "This directory is an [OKF](https://github.com/open-knowledge-format/open-knowledge-format) bundle, checked by\n" +
                 "[okf-cli](https://github.com/sharpbitstudio/okf-cli).\n",
             read("docs/index.md"),
         )

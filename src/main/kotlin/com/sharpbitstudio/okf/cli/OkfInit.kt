@@ -267,7 +267,7 @@ internal class OkfInit(private val out: PrintStream, private val err: PrintStrea
                 "---\n" +
                 "# Documentation\n" +
                 "\n" +
-                "This directory is an [OKF](https://github.com/GoogleCloudPlatform/open-knowledge-format) bundle, checked by\n" +
+                "This directory is an [OKF](https://github.com/open-knowledge-format/open-knowledge-format) bundle, checked by\n" +
                 "[okf-cli](https://github.com/sharpbitstudio/okf-cli).\n"
 
         /** The starter `okf.yaml`; `docs_root` is written only when it is not the default. */

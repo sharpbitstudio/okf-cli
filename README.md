@@ -2,9 +2,9 @@
 
 `okf` is a command-line tool that keeps the documentation bundle of a software repository (its `docs/` directory)
 consistent with the code, locally and in CI. The bundle follows the
-[Open Knowledge Format (OKF)](https://github.com/GoogleCloudPlatform/open-knowledge-format), a specification
-published by Google Cloud for knowledge bundles: a directory of Markdown documents with YAML frontmatter and an
-`index.md` at its root ([SPEC.md](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md)).
+[Open Knowledge Format (OKF)](https://github.com/open-knowledge-format/open-knowledge-format), a specification
+first published by Google Cloud for knowledge bundles: a directory of Markdown documents with YAML frontmatter and an
+`index.md` at its root ([SPEC.md](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md)).
 
 ## Commands
 
@@ -25,10 +25,13 @@ published by Google Cloud for knowledge bundles: a directory of Markdown documen
 
 | | |
 |---|---|
-| OKF spec implemented | v0.2: the bundle-root `index.md` must declare `okf_version: "0.2"` |
-| Latest published OKF spec | v0.2 (checked 2026-11-17) |
+| OKF spec implemented | [v0.2][okf-0.2]: the bundle-root `index.md` must declare `okf_version: "0.2"` |
+| Latest published OKF spec | [v0.3][okf-0.3] (checked 2026-12-22); `okf check` rejects `okf_version: "0.3"` |
 
-How the checks relate to the spec:
+[okf-0.2]: https://github.com/open-knowledge-format/open-knowledge-format/blob/0b87c52c6ef999286c745e19998fdfcd03d5dbee/SPEC.md
+[okf-0.3]: https://github.com/open-knowledge-format/open-knowledge-format/blob/527e81aff55992be21507e97004286789126f88c/SPEC.md
+
+How the checks relate to the v0.2 spec:
 
 - **From the spec:** `type` is required; `status`, when present, is `draft`, `stable` or `deprecated`;
   `generated` and `verified` stamps carry `by` and an ISO 8601 `at` with an offset or `Z` (`verified` may also be
@@ -141,5 +144,5 @@ Apache-2.0: see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). The self-contained 
 third-party components (Kotlin Standard Library, JetBrains Annotations, SnakeYAML); their licences are in
 `META-INF/licenses/` inside that jar and in [`third-party-licenses/`](third-party-licenses/).
 
-OKF is a specification published by Google Cloud; okf-cli is an independent project, not affiliated with or
-endorsed by Google.
+OKF is a specification first published by Google Cloud; okf-cli is an independent project, not affiliated with or
+endorsed by Google or the OKF project.
