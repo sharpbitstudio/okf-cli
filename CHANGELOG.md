@@ -9,6 +9,9 @@
   same as before. Kotlin API: the classes carry Kotlin 2.5 metadata, so code compiled against the jar needs Kotlin
   2.4.0 or later instead of 2.3.0, and they call a standard library function that is new in 2.5.0, so loaded
   without the bundled standard library they need version 2.5.0 or later of it.
+- The bundle-root `index.md` that `okf init` writes links to OKF's new repository,
+  `open-knowledge-format/open-knowledge-format`, instead of the deprecated
+  `GoogleCloudPlatform/open-knowledge-format`. Files already written do not change.
 
 ## 1.0.2 — 2026-12-15
 
