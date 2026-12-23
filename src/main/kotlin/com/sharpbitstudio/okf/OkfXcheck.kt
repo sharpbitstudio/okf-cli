@@ -10,13 +10,18 @@ class FederatedRepo(val dir: File, val config: OkfConfig, val version: OkfVersio
     val name: String get() = config.repo
     val bundle: File = config.bundleDir(dir)
 
+    private val files: Map<String, File> by lazy { OkfBundle.markdownFiles(bundle, version).associate { it.path to it.file } }
+
+    /** 0.2 asks the file system, which ignores case on Windows and macOS. */
+    internal fun file(path: String): File? =
+        if (version < OkfVersion.V0_3) bundle.resolve(path).takeIf(File::isFile) else files[path]
+
     /**
      * The documents `okf check` validates and scans for references: non-reserved Markdown files of the bundle with
      * frontmatter, by bundle-relative path.
      */
     internal val docs: List<Pair<RefDoc, Frontmatter.Present>> by lazy {
-        OkfBundle.markdownFiles(bundle)
-            .filter { it.file.name !in OkfFrontmatter.RESERVED }
+        files.filter { (_, file) -> file.name !in OkfFrontmatter.RESERVED }
             .map { (path, file) -> RefDoc(path, file.readText(Charsets.UTF_8)) }
             .mapNotNull { doc -> (OkfFrontmatter.parse(doc.text, version) as? Frontmatter.Present)?.let { doc to it } }
     }
@@ -24,7 +29,7 @@ class FederatedRepo(val dir: File, val config: OkfConfig, val version: OkfVersio
     /** Reference checker over the repo's files (`git ls-files`), as `okf check` builds it; created on first use. */
     internal val refs: OkfRefChecker by lazy {
         val index = RepoIndex.fromDisk(dir, OkfGit.listFiles(dir), config.sourceRoots)
-        OkfRefChecker(index, config.docsRoot, config.externalRepos, config.refExtensions) { OkfGit.ignored(dir, it) }
+        OkfRefChecker(index, config.docsRoot, config.externalRepos, config.refExtensions, version) { OkfGit.ignored(dir, it) }
     }
 
     /** `<repo>/<docs_root>/<bundle-relative path>`: how findings name a document. */
@@ -175,12 +180,11 @@ object OkfXcheck {
                         links += Link(satellite, doc, location, hubId, records.getValue(recordPath))
                         null
                     }
-                    hub.bundle.resolve(recordPath).isFile -> {
-                        val type = (OkfFrontmatter.read(hub.bundle.resolve(recordPath), hub.version) as? Frontmatter.Present)?.string("type")
+                    else -> hub.file(recordPath)?.let { file ->
+                        val type = (OkfFrontmatter.read(file, hub.version) as? Frontmatter.Present)?.string("type")
                         "${OkfChecker.HUB_KEY} '$hubId' resolves to ${hub.docLocation(recordPath)}, which is not a Feature Record " +
                             "(type '${type ?: "<none>"}')"
-                    }
-                    else -> "${OkfChecker.HUB_KEY} '$hubId' does not resolve: ${hub.docLocation(recordPath)} does not exist"
+                    } ?: "${OkfChecker.HUB_KEY} '$hubId' does not resolve: ${hub.docLocation(recordPath)} does not exist"
                 }
                 if (message != null) problems += XcheckFinding(XcheckKind.HUB, location, message)
             }

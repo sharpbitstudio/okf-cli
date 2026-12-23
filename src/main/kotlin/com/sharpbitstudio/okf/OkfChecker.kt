@@ -127,9 +127,13 @@ object OkfChecker {
         val types = OkfFrontmatter.TYPES + config.extraTypes
 
         // Checked explicitly: the walk below only validates index.md when it exists.
-        if (!root.resolve("index.md").isFile) problems += MISSING_ROOT_INDEX
+        val linkedIndexes = OkfBundle.linkedIndexes(root, version)
+        when {
+            "index.md" in linkedIndexes -> problems += OkfBundle.linkedIndexProblem("index.md")
+            !root.resolve("index.md").isFile -> problems += MISSING_ROOT_INDEX
+        }
 
-        val files = OkfBundle.markdownFiles(root).associate { it.path to it.file }
+        val files = OkfBundle.markdownFiles(root, version).associate { it.path to it.file }
         val bundle = Bundle(version, files)
         files.forEach { (path, file) ->
             val text = file.readText(Charsets.UTF_8)
@@ -157,19 +161,19 @@ object OkfChecker {
         }
 
         // A sub-index is optional: required (and kept fresh) only when its directory exists.
-        if (root.resolve(OkfIndexRenderer.ADR_DIR).isDirectory) {
-            problems += checkGeneratedIndex(root, OkfIndexRenderer.ADR_DIR, config.indexCommand) {
+        if (OkfBundle.hasDirectory(root, OkfIndexRenderer.ADR_DIR, version)) {
+            problems += checkGeneratedIndex(root, OkfIndexRenderer.ADR_DIR, config.indexCommand, linkedIndexes) {
                 OkfIndexRenderer.renderAdrIndex(it, config.indexCommand, config.indexLanguage, config.adrReadmeLink, version)
             }
         }
-        if (root.resolve(OkfIndexRenderer.FEATURES_DIR).isDirectory) {
-            problems += checkGeneratedIndex(root, OkfIndexRenderer.FEATURES_DIR, config.indexCommand) {
+        if (OkfBundle.hasDirectory(root, OkfIndexRenderer.FEATURES_DIR, version)) {
+            problems += checkGeneratedIndex(root, OkfIndexRenderer.FEATURES_DIR, config.indexCommand, linkedIndexes) {
                 OkfIndexRenderer.renderFeaturesIndex(it, config.indexCommand, config.indexLanguage, version)
             }
         }
 
-        if (config.satellites.isNotEmpty() && root.resolve("index.md").isFile) {
-            problems += checkReposSection(root.resolve("index.md"), config.satellites, config.indexCommand)
+        if (config.satellites.isNotEmpty() && "index.md" !in linkedIndexes && root.resolve("index.md").isFile) {
+            problems += checkReposSection(root.resolve("index.md"), config.satellites, config.indexCommand, version)
         }
 
         if (strict) {
@@ -540,8 +544,15 @@ object OkfChecker {
         }
     }
 
-    private fun checkGeneratedIndex(root: File, dir: String, indexCommand: String, render: (File) -> String): List<String> {
+    private fun checkGeneratedIndex(
+        root: File,
+        dir: String,
+        indexCommand: String,
+        linkedIndexes: List<String>,
+        render: (File) -> String,
+    ): List<String> {
         val path = "$dir/index.md"
+        if (path in linkedIndexes) return listOf(OkfBundle.linkedIndexProblem(path))
         val expected = try {
             render(root.resolve(dir))
         } catch (e: OkfException) {
@@ -557,10 +568,10 @@ object OkfChecker {
     }
 
     /** The "Repos" section of the bundle-root index.md, compared normalized like the generated sub-indexes. */
-    private fun checkReposSection(indexFile: File, satellites: List<Satellite>, indexCommand: String): List<String> {
+    private fun checkReposSection(indexFile: File, satellites: List<Satellite>, indexCommand: String, version: OkfVersion): List<String> {
         val current = OkfFrontmatter.normalize(indexFile.readText(Charsets.UTF_8))
         val expected = try {
-            OkfIndexRenderer.replaceReposBlock(current, OkfIndexRenderer.renderReposBlock(satellites, indexCommand))
+            OkfIndexRenderer.replaceReposBlock(current, OkfIndexRenderer.renderReposBlock(satellites, indexCommand), version)
         } catch (e: OkfException) {
             return listOf("${e.message} — add them, then run $indexCommand")
         }
