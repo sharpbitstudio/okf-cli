@@ -123,8 +123,7 @@ object OkfChecker {
         // Checked explicitly: the walk below only validates index.md when it exists.
         if (!root.resolve("index.md").isFile) problems += MISSING_ROOT_INDEX
 
-        root.walkTopDown().filter { it.isFile && it.extension == "md" }.sortedBy { rel(root, it) }.forEach { file ->
-            val path = rel(root, file)
+        OkfBundle.markdownFiles(root).forEach { (path, file) ->
             val text = file.readText(Charsets.UTF_8)
             val fm = OkfFrontmatter.parse(text)
             when {
@@ -457,8 +456,6 @@ object OkfChecker {
         }
         return if (expected == current) emptyList() else listOf("index.md: Repos section out of date or edited by hand — run $indexCommand")
     }
-
-    private fun rel(root: File, file: File) = file.relativeTo(root).invariantSeparatorsPath
 
     private fun parseInstant(raw: String): Instant? =
         try {

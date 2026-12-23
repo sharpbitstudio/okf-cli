@@ -3,6 +3,7 @@ package com.sharpbitstudio.okf.cli
 import com.sharpbitstudio.okf.FederatedRepo
 import com.sharpbitstudio.okf.ImpactFinding
 import com.sharpbitstudio.okf.ImpactState
+import com.sharpbitstudio.okf.OkfBundle
 import com.sharpbitstudio.okf.OkfChecker
 import com.sharpbitstudio.okf.OkfConfig
 import com.sharpbitstudio.okf.OkfConfigException
@@ -217,10 +218,9 @@ class OkfCli(
         val mergeBase = OkfGit.mergeBase(repo, baseRef)
             ?: return impactUnavailable(strict, "no merge-base between '$baseRef' and HEAD (shallow clone? CI needs fetch-depth: 0)")
 
-        val docs = bundle.walkTopDown()
-            .filter { it.isFile && it.extension == "md" && it.name !in OkfFrontmatter.RESERVED }
-            .map { RefDoc(it.relativeTo(bundle).invariantSeparatorsPath, it.readText(Charsets.UTF_8)) }
-            .toList()
+        val docs = OkfBundle.markdownFiles(bundle)
+            .filter { it.file.name !in OkfFrontmatter.RESERVED }
+            .map { (path, file) -> RefDoc(path, file.readText(Charsets.UTF_8)) }
         val changed = OkfGit.changedFiles(repo, mergeBase)
         val commits = OkfGit.commits(repo, "$mergeBase..HEAD")
         // A trailer or doc update at commit K covers what K could see (every toucher of a file K or an
