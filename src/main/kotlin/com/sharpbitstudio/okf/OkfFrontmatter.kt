@@ -27,12 +27,11 @@ sealed interface Frontmatter {
     data class Present(val data: Map<String, Any?>) : Frontmatter {
         fun string(key: String): String? = data[key]?.toString()?.trim()?.takeIf { it.isNotEmpty() }
 
-        /** Tags as written: a YAML list, or a comma-separated scalar. */
-        fun tags(): List<String> =
+        fun tags(version: OkfVersion = OkfVersion.V0_2): List<String> =
             when (val raw = data["tags"]) {
                 null -> emptyList()
                 is List<*> -> raw.mapNotNull { it?.toString()?.trim() }
-                else -> raw.toString().split(',').map { it.trim() }
+                else -> (if (version < OkfVersion.V0_3) raw.toString().split(',') else listOf(raw.toString())).map { it.trim() }
             }.filter { it.isNotEmpty() }
     }
 }
@@ -46,7 +45,9 @@ object OkfFrontmatter {
 
     private const val BOM = "\uFEFF"
 
-    fun read(file: File): Frontmatter = parse(file.readText(Charsets.UTF_8))
+    private val ABSENT_WHEN_EMPTY = setOf("status", "stale_after", "superseded_by", "tags")
+
+    fun read(file: File, version: OkfVersion = OkfVersion.V0_2): Frontmatter = parse(file.readText(Charsets.UTF_8), version)
 
     /** Strips a UTF-8 BOM and converts CRLF to LF, so CRLF checkouts (core.autocrlf) compare equal. */
     fun normalize(text: String): String = text.removePrefix(BOM).replace("\r\n", "\n")
@@ -59,7 +60,7 @@ object OkfFrontmatter {
         return lines.drop(close + 1).joinToString("\n")
     }
 
-    fun parse(text: String): Frontmatter {
+    fun parse(text: String, version: OkfVersion = OkfVersion.V0_2): Frontmatter {
         val lines = normalize(text).split('\n')
         if (lines.first().trimEnd() != "---") {
             // A `---` as the first non-blank line is clearly intended frontmatter, just misplaced.
@@ -74,16 +75,24 @@ object OkfFrontmatter {
             ?: return Frontmatter.Invalid("frontmatter opened with '---' on line 1 but never closed")
         val yamlText = lines.subList(1, close).joinToString("\n")
         val loaded = try {
-            yaml().load<Any?>(yamlText)
+            yaml(version).load<Any?>(yamlText)
         } catch (e: YAMLException) {
             return Frontmatter.Invalid("frontmatter YAML does not parse: ${parseError(e).replace(Regex("\\s+"), " ")}")
         }
         return when (loaded) {
             null -> Frontmatter.Present(emptyMap())
-            is Map<*, *> -> Frontmatter.Present(loaded.entries.associate { (k, v) -> k.toString() to v })
-            else -> Frontmatter.Invalid("frontmatter must be a YAML mapping, got ${loaded::class.simpleName}")
+            is Map<*, *> -> {
+                val data = loaded.entries.associate { (k, v) -> k.toString() to v }
+                Frontmatter.Present(if (version < OkfVersion.V0_3) data else data.filterNot { (k, v) -> k in ABSENT_WHEN_EMPTY && isEmpty(v) })
+            }
+            else -> {
+                val kind = if (loaded is YamlNumber) "Number" else loaded::class.simpleName
+                Frontmatter.Invalid("frontmatter must be a YAML mapping, got $kind")
+            }
         }
     }
+
+    private fun isEmpty(value: Any?) = value == null || (value is String && value.isBlank()) || (value is List<*> && value.isEmpty())
 
     /**
      * A construction error wrapped by [yaml] (`isWrappedToRootException`) carries `cause.toString()` as its
@@ -101,13 +110,17 @@ object OkfFrontmatter {
     // Yaml instances are not thread-safe — build one per parse. Duplicate keys are rejected
     // (DuplicateKeyException is a YAMLException, so it surfaces as Frontmatter.Invalid). A value that does
     // not fit its explicit tag (`!!int bogus` → NumberFormatException) is wrapped into a YAMLException too.
-    private fun yaml(): Yaml {
+    private fun yaml(version: OkfVersion): Yaml {
         val loaderOptions = LoaderOptions().apply {
             isAllowDuplicateKeys = false
             isWrappedToRootException = true
         }
         val dumperOptions = DumperOptions()
-        return Yaml(SafeConstructor(loaderOptions), Representer(dumperOptions), dumperOptions, loaderOptions, NoTimestampResolver())
+        val representer = Representer(dumperOptions)
+        return when (version) {
+            OkfVersion.V0_2 -> Yaml(SafeConstructor(loaderOptions), representer, dumperOptions, loaderOptions, NoTimestampResolver())
+            OkfVersion.V0_3 -> Yaml(CoreSchemaConstructor(loaderOptions), representer, dumperOptions, loaderOptions, CoreSchemaResolver())
+        }
     }
 
     /**

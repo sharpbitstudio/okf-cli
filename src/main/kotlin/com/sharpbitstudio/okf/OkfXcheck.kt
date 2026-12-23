@@ -6,7 +6,7 @@ import java.io.File
  * One repository of the federation (the hub or a satellite) as `okf xcheck` reads it: its work tree and `okf.yaml`.
  * Everything comes from the checkout; nothing is fetched.
  */
-class FederatedRepo(val dir: File, val config: OkfConfig) {
+class FederatedRepo(val dir: File, val config: OkfConfig, val version: OkfVersion = OkfVersion.V0_2) {
     val name: String get() = config.repo
     val bundle: File = config.bundleDir(dir)
 
@@ -18,7 +18,7 @@ class FederatedRepo(val dir: File, val config: OkfConfig) {
         OkfBundle.markdownFiles(bundle)
             .filter { it.file.name !in OkfFrontmatter.RESERVED }
             .map { (path, file) -> RefDoc(path, file.readText(Charsets.UTF_8)) }
-            .mapNotNull { doc -> (OkfFrontmatter.parse(doc.text) as? Frontmatter.Present)?.let { doc to it } }
+            .mapNotNull { doc -> (OkfFrontmatter.parse(doc.text, version) as? Frontmatter.Present)?.let { doc to it } }
     }
 
     /** Reference checker over the repo's files (`git ls-files`), as `okf check` builds it; created on first use. */
@@ -176,7 +176,7 @@ object OkfXcheck {
                         null
                     }
                     hub.bundle.resolve(recordPath).isFile -> {
-                        val type = (OkfFrontmatter.read(hub.bundle.resolve(recordPath)) as? Frontmatter.Present)?.string("type")
+                        val type = (OkfFrontmatter.read(hub.bundle.resolve(recordPath), hub.version) as? Frontmatter.Present)?.string("type")
                         "${OkfChecker.HUB_KEY} '$hubId' resolves to ${hub.docLocation(recordPath)}, which is not a Feature Record " +
                             "(type '${type ?: "<none>"}')"
                     }
