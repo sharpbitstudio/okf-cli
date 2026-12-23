@@ -103,6 +103,7 @@ object OkfImpact {
         uncommitted: Collection<String>,
         touchers: (String) -> List<String>,
         isAncestorOrSelf: (String, String) -> Boolean,
+        version: OkfVersion = OkfVersion.V0_2,
     ): ImpactResult {
         val findings = mutableListOf<ImpactFinding>()
         val docPaths = docs.map { it.path }.toSortedSet()
@@ -116,7 +117,7 @@ object OkfImpact {
         var documents = 0
         var deprecatedSkipped = 0
         for (doc in docs.sortedBy { it.path }) {
-            val fm = OkfFrontmatter.parse(doc.text) as? Frontmatter.Present ?: continue
+            val fm = OkfFrontmatter.parse(doc.text, version) as? Frontmatter.Present ?: continue
             val globs = OkfCodePaths.globs(fm)?.takeIf { it.isNotEmpty() } ?: continue
             if (fm.string("status") == "deprecated") {
                 deprecatedSkipped++

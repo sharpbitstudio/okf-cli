@@ -111,6 +111,7 @@ object OkfChecker {
         refs: OkfRefChecker? = null,
         refsStrict: Boolean = false,
         codePathsRequired: Boolean = false,
+        version: OkfVersion = OkfVersion.V0_2,
     ): OkfCheckResult {
         val problems = mutableListOf<String>()
         val warnings = mutableListOf<String>()
@@ -125,9 +126,9 @@ object OkfChecker {
 
         OkfBundle.markdownFiles(root).forEach { (path, file) ->
             val text = file.readText(Charsets.UTF_8)
-            val fm = OkfFrontmatter.parse(text)
+            val fm = OkfFrontmatter.parse(text, version)
             when {
-                path == "index.md" -> checkRootIndex(fm).forEach { problems += "$path: $it" }
+                path == "index.md" -> checkRootIndex(fm, version).forEach { problems += "$path: $it" }
                 file.name == "index.md" -> when (fm) {
                     Frontmatter.Absent -> Unit
                     is Frontmatter.Invalid -> problems += "$path: ${fm.reason}"
@@ -150,12 +151,12 @@ object OkfChecker {
         // A sub-index is optional: required (and kept fresh) only when its directory exists.
         if (root.resolve(OkfIndexRenderer.ADR_DIR).isDirectory) {
             problems += checkGeneratedIndex(root, OkfIndexRenderer.ADR_DIR, config.indexCommand) {
-                OkfIndexRenderer.renderAdrIndex(it, config.indexCommand, config.indexLanguage, config.adrReadmeLink)
+                OkfIndexRenderer.renderAdrIndex(it, config.indexCommand, config.indexLanguage, config.adrReadmeLink, version)
             }
         }
         if (root.resolve(OkfIndexRenderer.FEATURES_DIR).isDirectory) {
             problems += checkGeneratedIndex(root, OkfIndexRenderer.FEATURES_DIR, config.indexCommand) {
-                OkfIndexRenderer.renderFeaturesIndex(it, config.indexCommand, config.indexLanguage)
+                OkfIndexRenderer.renderFeaturesIndex(it, config.indexCommand, config.indexLanguage, version)
             }
         }
 
@@ -181,12 +182,14 @@ object OkfChecker {
     }
 
     /** The problems of a bundle-root index.md with frontmatter [fm]; empty when it is valid (also used by `okf init --adopt`). */
-    internal fun checkRootIndex(fm: Frontmatter): List<String> =
+    internal fun checkRootIndex(fm: Frontmatter, version: OkfVersion = OkfVersion.V0_2): List<String> =
         when (fm) {
-            Frontmatter.Absent -> listOf("bundle-root index.md must start with frontmatter `okf_version: \"0.2\"`")
+            Frontmatter.Absent -> listOf("bundle-root index.md must start with frontmatter `okf_version: \"${version.value}\"`")
             is Frontmatter.Invalid -> listOf(fm.reason)
             is Frontmatter.Present -> buildList {
-                if (fm.data["okf_version"] != "0.2") add("okf_version must be the string \"0.2\" (quoted), got '${fm.data["okf_version"]}'")
+                if (fm.data["okf_version"] != version.value) {
+                    add("okf_version must be the string \"${version.value}\" (quoted), got '${fm.data["okf_version"]}'")
+                }
                 val extra = fm.data.keys - "okf_version"
                 if (extra.isNotEmpty()) add("bundle-root index.md frontmatter may only hold okf_version, found also: ${extra.sorted()}")
             }

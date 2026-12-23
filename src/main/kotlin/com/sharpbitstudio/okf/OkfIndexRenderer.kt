@@ -93,6 +93,7 @@ object OkfIndexRenderer {
         indexCommand: String,
         language: IndexLanguage,
         readmeLink: AdrReadmeLink,
+        version: OkfVersion = OkfVersion.V0_2,
     ): String {
         val texts = texts(language)
         val listing = listing(adrDir)
@@ -107,7 +108,7 @@ object OkfIndexRenderer {
         val unmigrated = mutableListOf<String>()
 
         for ((file, number) in adrs) {
-            when (val fm = readForIndex(file)) {
+            when (val fm = readForIndex(file, version)) {
                 Frontmatter.Absent -> unmigrated += "* [ADR-$number](${href(file)})${texts.unmigratedEntry}"
                 is Frontmatter.Present -> {
                     val adrStatus = fm.string("adr_status")
@@ -120,6 +121,7 @@ object OkfIndexRenderer {
                         "ADR-$number — ${fm.string("title") ?: file.nameWithoutExtension}",
                         href(file),
                         fm,
+                        version,
                         afterLink = amendedSuffix,
                     )
                     if (adrStatus == "Superseded") {
@@ -145,15 +147,16 @@ object OkfIndexRenderer {
         featuresDir: File,
         indexCommand: String,
         language: IndexLanguage,
+        version: OkfVersion = OkfVersion.V0_2,
     ): String {
         val texts = texts(language)
         val records = mutableListOf<String>()
         val unmigrated = mutableListOf<String>()
         for (file in markdownFiles(listing(featuresDir)).filter { it.name !in NON_ENTRIES }) {
-            when (val fm = readForIndex(file)) {
+            when (val fm = readForIndex(file, version)) {
                 Frontmatter.Absent ->
                     unmigrated += "* [${file.nameWithoutExtension}](${href(file)})${texts.unmigratedEntry}"
-                is Frontmatter.Present -> records += entry(fm.string("title") ?: file.nameWithoutExtension, href(file), fm)
+                is Frontmatter.Present -> records += entry(fm.string("title") ?: file.nameWithoutExtension, href(file), fm, version)
                 is Frontmatter.Invalid -> error("unreachable")
             }
         }
@@ -220,15 +223,15 @@ object OkfIndexRenderer {
     private fun markdownFiles(listing: Array<File>): List<File> =
         listing.filter { it.isFile && it.extension == "md" }.sortedBy { it.name }
 
-    private fun readForIndex(file: File): Frontmatter =
-        OkfFrontmatter.read(file).also {
+    private fun readForIndex(file: File, version: OkfVersion): Frontmatter =
+        OkfFrontmatter.read(file, version).also {
             if (it is Frontmatter.Invalid) throw OkfException("${file.parentFile.name}/${file.name}: ${it.reason}")
         }
 
-    private fun entry(title: String, href: String, fm: Frontmatter.Present, afterLink: String = ""): String {
+    private fun entry(title: String, href: String, fm: Frontmatter.Present, version: OkfVersion, afterLink: String = ""): String {
         val details = listOfNotNull(
             fm.string("description"),
-            fm.tags().takeIf { it.isNotEmpty() }?.let { "`tags: ${it.joinToString(", ")}`" },
+            fm.tags(version).takeIf { it.isNotEmpty() }?.let { "`tags: ${it.joinToString(", ")}`" },
         )
         return "* [$title]($href)$afterLink" + if (details.isEmpty()) "" else " - " + details.joinToString(" ")
     }
