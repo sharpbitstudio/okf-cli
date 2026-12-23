@@ -15,12 +15,10 @@ class FederatedRepo(val dir: File, val config: OkfConfig) {
      * frontmatter, by bundle-relative path.
      */
     internal val docs: List<Pair<RefDoc, Frontmatter.Present>> by lazy {
-        bundle.walkTopDown()
-            .filter { it.isFile && it.extension == "md" && it.name !in OkfFrontmatter.RESERVED }
-            .map { it.relativeTo(bundle).invariantSeparatorsPath to it.readText(Charsets.UTF_8) }
-            .sortedBy { it.first }
-            .mapNotNull { (path, text) -> (OkfFrontmatter.parse(text) as? Frontmatter.Present)?.let { RefDoc(path, text) to it } }
-            .toList()
+        OkfBundle.markdownFiles(bundle)
+            .filter { it.file.name !in OkfFrontmatter.RESERVED }
+            .map { (path, file) -> RefDoc(path, file.readText(Charsets.UTF_8)) }
+            .mapNotNull { doc -> (OkfFrontmatter.parse(doc.text) as? Frontmatter.Present)?.let { doc to it } }
     }
 
     /** Reference checker over the repo's files (`git ls-files`), as `okf check` builds it; created on first use. */
