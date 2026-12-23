@@ -457,6 +457,15 @@ class OkfRefCheckerTest {
     }
 
     @Test
+    fun `malformed percent escape leaves the link target as written`() {
+        assertMessages(
+            OkfRefChecker(index, "docs").check(listOf(doc("guide.md", "[a](a%ZZ%20b.md) [b](gone%)\n"))).findings,
+            "link target `a%ZZ%20b.md` not found (resolved against the document: docs/a%ZZ%20b.md)",
+            "link target `gone%` not found (resolved against the document: docs/gone%)",
+        )
+    }
+
+    @Test
     fun `a relative link target of 100,000 characters is checked, and a short reference on the same line is still reported`() {
         val target = "a".repeat(99_997) + ".md"
         val notFound = "file not found in the repo — fix the path, write a sibling-repo path as `<repo>/<path>`, " +

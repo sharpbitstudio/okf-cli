@@ -1,16 +1,17 @@
 package com.sharpbitstudio.okf
 
+import java.util.BitSet
+
 /** An inline code span on one line: its content (CommonMark-trimmed) and the 0-based column of the opener. */
 data class CodeSpan(val content: String, val column: Int)
 
 /** An inline link or image on one line: its target as written and the columns of its `[text]` (brackets included). */
 data class MdLink(val target: String, val text: IntRange)
 
-/**
- * The few Markdown structures the OKF checks need — fenced blocks, inline code spans and inline
- * links — recognized line by line, without a full CommonMark parser. Shared by [OkfChecker]
- * (amendment markers) and [OkfRefChecker] (code references).
- */
+/** [line] is 1-based. */
+internal data class MdHeading(val line: Int, val text: String)
+
+/** The few Markdown structures the OKF checks need, recognized line by line, without a full CommonMark parser. */
 object OkfMarkdown {
     /** Opening line of a fenced code block (CommonMark: up to 3 spaces of indent, 3+ backticks or tildes). */
     private val FENCE_OPEN = Regex("""^ {0,3}(`{3,}|~{3,})(.*)$""")
@@ -18,11 +19,15 @@ object OkfMarkdown {
     /** One block-quote container level: up to 3 spaces of indent, `>`, one optional space. */
     private val QUOTE_LEVEL = Regex("""^ {0,3}> ?""")
 
+    private val LEVEL_2_HEADING = Regex("""^ {0,3}##(?![^ \t])""")
+
     /** A run of backticks (opener or closer of an inline code span). */
     private val BACKTICK_RUN = Regex("""`+""")
 
     /** Parenthesis nesting depth a bare link destination may use (CommonMark: balanced parentheses). */
     private const val DEST_PAREN_DEPTH = 3
+
+    private const val COMMENT_END = "-->"
 
     /**
      * A bare link destination: no whitespace, parentheses only balanced (`foo(bar).md`), up to [DEST_PAREN_DEPTH] deep,
@@ -40,6 +45,8 @@ object OkfMarkdown {
      * Nested brackets in the link text are not supported.
      */
     private val INLINE_LINK = Regex("""!?(\[[^\]]*])\(\s*(<[^>]*>|$BARE_DEST)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
+
+    private val COMMENT_OPEN = Regex("""^ {0,3}<!--""")
 
     /**
      * Blanks out fenced code blocks (``` / ~~~, fence lines included) so examples inside them are
@@ -105,6 +112,35 @@ object OkfMarkdown {
         INLINE_LINK.findAll(stripCodeSpans(line))
             .map { MdLink(it.groupValues[2].removeSurrounding("<", ">"), it.groups[1]!!.range) }
             .toList()
+
+    /** By index in [lines], whose fences are blanked ([stripFencedBlocks]); a comment in a quote ends with the quote. */
+    private fun commentLines(lines: List<String>): BitSet {
+        val comments = BitSet()
+        var openAt: Int? = null
+        lines.forEachIndexed { i, line ->
+            val depth = openAt?.takeIf { unquote(line, it).first == it }
+            val (quotes, content) = unquote(line, depth ?: Int.MAX_VALUE)
+            val inComment = depth != null || COMMENT_OPEN.containsMatchIn(content)
+            if (inComment) comments.set(i)
+            openAt = quotes.takeIf { inComment && COMMENT_END !in content }
+        }
+        return comments
+    }
+
+    internal fun level2Headings(markdown: String): List<MdHeading> {
+        val lines = stripFencedBlocks(markdown).split('\n')
+        val comments = commentLines(lines)
+        return lines.mapIndexedNotNull { i, line ->
+            val marker = if (comments[i]) null else LEVEL_2_HEADING.find(line)
+            marker?.let { MdHeading(i + 1, withoutClosingHashes(line.substring(it.range.last + 1).trim(' ', '\t'))) }
+        }
+    }
+
+    /** Closing `#`s count only after a blank or as the whole text (CommonMark), so `C#` keeps its `#`. */
+    private fun withoutClosingHashes(text: String): String {
+        val rest = text.trimEnd('#')
+        return if (rest.isEmpty() || rest.last() == ' ' || rest.last() == '\t') rest.trimEnd(' ', '\t') else text
+    }
 
     /** Opener/closer backtick-run ranges of the code spans on one line. */
     private fun spanRanges(line: String): List<Pair<IntRange, IntRange>> = buildList {

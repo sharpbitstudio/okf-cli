@@ -1,9 +1,13 @@
 package com.sharpbitstudio.okf
 
+import com.sharpbitstudio.okf.OkfRefChecker.Companion.printable
 import java.io.File
+import java.net.URI
+import java.net.URISyntaxException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.time.format.DateTimeParseException
 
 /** Outcome of [OkfChecker.check]; paths are relative to the bundle root. */
@@ -48,6 +52,7 @@ object OkfChecker {
     /** ADR statuses on which `code_paths` is mandatory once [check] runs with `codePathsRequired`. */
     private val CODE_PATHS_ADR_STATUSES = setOf("Accepted", "Resolved")
     private val ISO_DATE = Regex("""\d{4}-\d{2}-\d{2}""")
+    private val RFC3339_DATE_TIME = Regex("""\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})""")
 
     /** Kinds of document on which `code_paths` is mandatory, as findings and [OkfCheckResult.codePathsMissingByKind] name them. */
     const val CODE_PATHS_ADRS = "Accepted/Resolved ADRs"
@@ -124,7 +129,9 @@ object OkfChecker {
         // Checked explicitly: the walk below only validates index.md when it exists.
         if (!root.resolve("index.md").isFile) problems += MISSING_ROOT_INDEX
 
-        OkfBundle.markdownFiles(root).forEach { (path, file) ->
+        val files = OkfBundle.markdownFiles(root).associate { it.path to it.file }
+        val bundle = Bundle(version, files)
+        files.forEach { (path, file) ->
             val text = file.readText(Charsets.UTF_8)
             val fm = OkfFrontmatter.parse(text, version)
             when {
@@ -134,13 +141,14 @@ object OkfChecker {
                     is Frontmatter.Invalid -> problems += "$path: ${fm.reason}"
                     is Frontmatter.Present -> problems += "$path: non-root index.md is reserved and must not have frontmatter"
                 }
-                file.name in OkfFrontmatter.RESERVED -> Unit
+                file.name in OkfFrontmatter.RESERVED -> if (version >= OkfVersion.V0_3) problems += checkLog(path, text, fm)
                 else -> when (fm) {
                     Frontmatter.Absent -> unmigrated += path
                     is Frontmatter.Invalid -> problems += "$path: ${fm.reason}"
                     is Frontmatter.Present -> {
                         validated++
-                        checkDocument(root, path, file, text, fm, now, warnings, types, config.hubRepo, config.externalRepos).forEach { problems += "$path: $it" }
+                        checkDocument(root, path, file, text, fm, now, warnings, types, config.hubRepo, config.externalRepos, bundle)
+                            .forEach { problems += "$path: $it" }
                         checkCodePaths(path, fm, refs, codePathsRequired, problems, warnings, codePathsMissing)
                         refDocs += RefDoc(path, text)
                     }
@@ -181,6 +189,16 @@ object OkfChecker {
         )
     }
 
+    private class Bundle(val version: OkfVersion, val files: Map<String, File>) {
+        private val typed = mutableMapOf<String, Boolean>()
+
+        fun isTypedDocument(path: String): Boolean = typed.getOrPut(path) {
+            val file = files[path]?.takeIf { it.name !in OkfFrontmatter.RESERVED }
+            val fm = file?.let { OkfFrontmatter.read(it, version) } as? Frontmatter.Present
+            (fm?.data?.get("type") as? String)?.isNotBlank() == true
+        }
+    }
+
     /** The problems of a bundle-root index.md with frontmatter [fm]; empty when it is valid (also used by `okf init --adopt`). */
     internal fun checkRootIndex(fm: Frontmatter, version: OkfVersion = OkfVersion.V0_2): List<String> =
         when (fm) {
@@ -190,7 +208,7 @@ object OkfChecker {
                 if (fm.data["okf_version"] != version.value) {
                     add("okf_version must be the string \"${version.value}\" (quoted), got '${fm.data["okf_version"]}'")
                 }
-                val extra = fm.data.keys - "okf_version"
+                val extra = if (version < OkfVersion.V0_3) fm.data.keys - "okf_version" else emptySet()
                 if (extra.isNotEmpty()) add("bundle-root index.md frontmatter may only hold okf_version, found also: ${extra.sorted()}")
             }
         }
@@ -206,7 +224,9 @@ object OkfChecker {
         types: Set<String>,
         hubRepo: String?,
         externalRepos: Set<String>,
+        bundle: Bundle,
     ): List<String> = buildList {
+        val version = bundle.version
         val type = fm.string("type")
         val adrFile = ADR_PATH.matches(path)
         when {
@@ -221,7 +241,11 @@ object OkfChecker {
         val status = fm.string("status")
         if (status != null && status !in LIFECYCLE) add("status '$status' must be one of $LIFECYCLE")
 
-        if (type == "ADR") addAll(checkAdr(root, file, text, fm, status))
+        if (type == "ADR") {
+            addAll(checkAdr(root, path, file, text, fm, status, bundle))
+        } else if (version >= OkfVersion.V0_3) {
+            checkSupersededBy(path, fm, status, bundle)?.let(::add)
+        }
         val gotType = "got type '${type ?: "<missing>"}'"
         if (type == SATELLITE_NOTE) {
             addAll(checkHub(fm.data[HUB_KEY], hubRepo))
@@ -236,25 +260,31 @@ object OkfChecker {
         }
 
         // Stamps are validated by key presence: `generated:` with an empty value is an error, not "absent".
-        if (fm.data.containsKey("generated")) addAll(checkActorStamp("generated", fm.data["generated"]))
+        if (fm.data.containsKey("generated")) addAll(checkActorStamp("generated", fm.data["generated"], version))
         if (fm.data.containsKey("verified")) {
             when (val verified = fm.data["verified"]) {
                 is List<*> ->
                     if (verified.isEmpty()) {
                         add("verified must be a mapping with `by` and `at`, or a non-empty list of them")
                     } else {
-                        verified.forEachIndexed { i, v -> addAll(checkActorStamp("verified[$i]", v)) }
+                        verified.forEachIndexed { i, v -> addAll(checkActorStamp("verified[$i]", v, version)) }
                     }
-                is Map<*, *> -> addAll(checkActorStamp("verified", verified))
+                is Map<*, *> -> addAll(checkActorStamp("verified", verified, version))
                 else -> add("verified must be a mapping with `by` and `at`, or a non-empty list of them")
             }
         }
 
         fm.string("stale_after")?.let { raw ->
-            val instant = parseInstant(raw)
+            val instant = if (version < OkfVersion.V0_3) parseInstant(raw) else parseTimestamp(raw)
             when {
-                instant == null -> add("stale_after '$raw' is not a valid ISO-8601 instant (e.g. 2026-12-31T00:00:00Z)")
-                instant.isBefore(now) -> warnings += "$path: stale_after $raw is in the past — review and re-verify the content."
+                instant == null && version < OkfVersion.V0_3 ->
+                    add("stale_after '$raw' is not a valid ISO-8601 instant (e.g. 2026-12-31T00:00:00Z)")
+                instant == null ->
+                    add("stale_after '${printable(raw)}' is not a valid RFC 3339 date-time or date (e.g. 2026-12-31T00:00:00Z or 2026-12-31)")
+                version >= OkfVersion.V0_3 && instant <= now ->
+                    warnings += "$path: stale_after $raw has been reached — review and re-verify the content."
+                version < OkfVersion.V0_3 && instant.isBefore(now) ->
+                    warnings += "$path: stale_after $raw is in the past — review and re-verify the content."
             }
         }
     }
@@ -288,10 +318,18 @@ object OkfChecker {
         result.warnings.forEach { warnings += "$path: $it" }
     }
 
-    private fun checkAdr(root: File, file: File, text: String, fm: Frontmatter.Present, status: String?): List<String> = buildList {
+    private fun checkAdr(
+        root: File,
+        path: String,
+        file: File,
+        text: String,
+        fm: Frontmatter.Present,
+        status: String?,
+        bundle: Bundle,
+    ): List<String> = buildList {
         if (fm.string("title") == null) add("ADR requires a non-empty `title`")
         if (fm.string("description") == null) add("ADR requires a non-empty `description` (\"when to read\")")
-        addAll(checkAdrTags(fm.data["tags"]))
+        addAll(checkAdrTags(fm.data["tags"], bundle.version))
 
         val adrStatus = fm.string("adr_status")
         val expectedStatus = ADR_STATUS_TO_LIFECYCLE[adrStatus]
@@ -311,7 +349,9 @@ object OkfChecker {
 
         addAll(checkAmended(text, fm, adrDate?.takeIf(ISO_DATE::matches)?.let(::parseDate)))
 
-        if (adrStatus == "Superseded") {
+        if (adrStatus == "Superseded" && bundle.version >= OkfVersion.V0_3) {
+            checkAdrSupersededBy(path, fm.data["superseded_by"], bundle)?.let(::add)
+        } else if (adrStatus == "Superseded") {
             val target = fm.string("superseded_by")
             val resolved = target?.let { file.absoluteFile.parentFile.resolve(it).normalize() }
             when {
@@ -328,7 +368,67 @@ object OkfChecker {
         }
     }
 
-    private fun checkAdrTags(raw: Any?): List<String> {
+    private fun checkAdrSupersededBy(path: String, raw: Any?, bundle: Bundle): String? {
+        if (raw == null) return "adr_status Superseded requires superseded_by"
+        val target = (raw as? String)?.let { OkfBundle.resolve(it.trim(), path) }
+        val shown = printable(raw.toString().trim())
+        return when {
+            target == null || !ADR_PATH.matches(target) ->
+                "superseded_by '$shown' must point to an ADR file in ${OkfIndexRenderer.ADR_DIR}/ (ADR-NNN-<slug>.md)"
+            target == path -> "superseded_by must not point to the ADR itself"
+            target !in bundle.files -> "superseded_by target '$shown' does not exist"
+            else -> null
+        }
+    }
+
+    private fun checkSupersededBy(path: String, fm: Frontmatter.Present, status: String?, bundle: Bundle): String? {
+        val raw = fm.data["superseded_by"] ?: return null
+        if (status != "deprecated") {
+            return "superseded_by is only allowed with status deprecated (got status '${printable(status ?: "<missing>")}')"
+        }
+        val value = (raw as? String)?.trim() ?: return "superseded_by must be a string, got '${printable(raw.toString())}'"
+        if (OkfBundle.HTTP_SCHEME.containsMatchIn(value) && hasHost(value)) return null
+        val target = OkfBundle.resolve(value, path)
+        val shown = printable(value)
+        return when {
+            target == null ->
+                "superseded_by '$shown' must be a path in the bundle (relative, or from the bundle root with a leading /) or an http(s) URL"
+            target == path -> "superseded_by must not point to the document itself"
+            !bundle.isTypedDocument(target) -> "superseded_by '$shown' does not name a document of the bundle"
+            else -> null
+        }
+    }
+
+    private fun hasHost(url: String): Boolean =
+        try {
+            URI(url).host != null
+        } catch (_: URISyntaxException) {
+            false
+        }
+
+    private fun checkLog(path: String, text: String, fm: Frontmatter): List<String> {
+        if (fm != Frontmatter.Absent) return listOf("$path: log.md is reserved and must not have frontmatter")
+        var previous: LocalDate? = null
+        return OkfMarkdown.level2Headings(OkfFrontmatter.normalize(text)).mapNotNull { (line, heading) ->
+            val above = previous
+            val date = heading.takeIf(ISO_DATE::matches)?.let(::parseDate)
+            if (date != null) previous = date
+            when {
+                date == null -> "$path:$line: heading '${printable(heading)}' must be a date (## YYYY-MM-DD)"
+                above != null && date > above -> "$path:$line: date $date is later than $above above it — newest first"
+                else -> null
+            }
+        }
+    }
+
+    private fun checkAdrTags(raw: Any?, version: OkfVersion): List<String> {
+        if (version >= OkfVersion.V0_3 && (raw !is List<*> || raw.isEmpty())) {
+            if (raw is String && ',' !in raw) return emptyList()
+            return listOf(
+                "ADR requires `tags` as a non-empty string without a comma or a non-empty YAML list of strings " +
+                    "(e.g. tags: [grpc, security]), got '${printable(raw.toString())}'",
+            )
+        }
         if (raw !is List<*> || raw.isEmpty()) {
             return listOf("ADR requires `tags` as a non-empty YAML list of strings (e.g. tags: [grpc, security]), got '$raw'")
         }
@@ -422,12 +522,19 @@ object OkfChecker {
         }
     }
 
-    private fun checkActorStamp(key: String, value: Any?): List<String> {
+    private fun checkActorStamp(key: String, value: Any?, version: OkfVersion): List<String> {
         val stamp = value as? Map<*, *> ?: return listOf("$key must be a mapping with `by` and `at`")
         return buildList {
             if (stamp["by"]?.toString().isNullOrBlank()) add("$key.by is missing")
             val at = stamp["at"]?.toString()
-            if (at == null || parseInstant(at) == null) {
+            if (version >= OkfVersion.V0_3) {
+                if (at == null || parseTimestamp(at) == null) {
+                    add(
+                        "$key.at '${printable(at.toString())}' must be an RFC 3339 date-time with an offset or Z, or a date " +
+                            "(e.g. 2026-09-25T00:00:00Z or 2026-09-25)",
+                    )
+                }
+            } else if (at == null || parseInstant(at) == null) {
                 add("$key.at '$at' must be an ISO-8601 datetime with offset or Z (e.g. 2026-09-25T00:00:00Z); a date alone is not accepted")
             }
         }
@@ -459,6 +566,13 @@ object OkfChecker {
         }
         return if (expected == current) emptyList() else listOf("index.md: Repos section out of date or edited by hand — run $indexCommand")
     }
+
+    private fun parseTimestamp(raw: String): Instant? =
+        when {
+            RFC3339_DATE_TIME.matches(raw) -> parseInstant(raw)
+            ISO_DATE.matches(raw) -> parseDate(raw)?.atStartOfDay(ZoneOffset.UTC)?.toInstant()
+            else -> null
+        }
 
     private fun parseInstant(raw: String): Instant? =
         try {
