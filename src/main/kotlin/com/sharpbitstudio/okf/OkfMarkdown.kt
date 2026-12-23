@@ -11,6 +11,9 @@ data class MdLink(val target: String, val text: IntRange)
 /** [line] is 1-based. */
 internal data class MdHeading(val line: Int, val text: String)
 
+/** [label] is normalized ([OkfMarkdown.normalizeLabel]). */
+internal data class MdDefinition(val label: String, val target: String)
+
 /** The few Markdown structures the OKF checks need, recognized line by line, without a full CommonMark parser. */
 object OkfMarkdown {
     /** Opening line of a fenced code block (CommonMark: up to 3 spaces of indent, 3+ backticks or tildes). */
@@ -18,6 +21,10 @@ object OkfMarkdown {
 
     /** One block-quote container level: up to 3 spaces of indent, `>`, one optional space. */
     private val QUOTE_LEVEL = Regex("""^ {0,3}> ?""")
+
+    private val ATX_HEADING = Regex("""^ {0,3}#{1,6}(?![^ \t])""")
+
+    private val SETEXT_UNDERLINE = Regex(""" {0,3}(?:=+|-+)[ \t]*""")
 
     private val LEVEL_2_HEADING = Regex("""^ {0,3}##(?![^ \t])""")
 
@@ -45,6 +52,14 @@ object OkfMarkdown {
      * Nested brackets in the link text are not supported.
      */
     private val INLINE_LINK = Regex("""!?(\[[^\]]*])\(\s*(<[^>]*>|$BARE_DEST)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
+
+    private val DEFINITION = Regex(
+        """ {0,3}\[([^\[\]]+)]:[ \t]*(<[^<>]*>|(?!<)$BARE_DEST)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*""",
+    )
+
+    private val REFERENCE = Regex("""(\[[^\[\]]*])(\[[^\[\]]*])?""")
+
+    private val BLANKS = Regex("""\s+""")
 
     private val COMMENT_OPEN = Regex("""^ {0,3}<!--""")
 
@@ -112,6 +127,58 @@ object OkfMarkdown {
         INLINE_LINK.findAll(stripCodeSpans(line))
             .map { MdLink(it.groupValues[2].removeSurrounding("<", ">"), it.groups[1]!!.range) }
             .toList()
+
+    /** By index in [lines], whose fences are blanked ([stripFencedBlocks]). */
+    internal fun definitions(lines: List<String>): Map<Int, MdDefinition> = buildMap {
+        var atBlockStart = true
+        var depth = 0
+        val comments = commentLines(lines)
+        lines.forEachIndexed { i, line ->
+            // Unlike other text, a comment also ends the paragraph above it (CommonMark: HTML block).
+            if (comments[i]) {
+                atBlockStart = true
+                return@forEachIndexed
+            }
+            val (quotes, content) = unquote(line)
+            val starts = atBlockStart || quotes > depth
+            val definition = if (starts) definition(content) else null
+            if (definition != null) put(i, definition)
+            atBlockStart = definition != null || content.isBlank() || ATX_HEADING.containsMatchIn(content) || isRule(content) ||
+                (!starts && quotes == depth && SETEXT_UNDERLINE.matches(content))
+            // Paragraph text with fewer `>` still belongs to the quoted paragraph above it (CommonMark: lazy continuation).
+            if (starts || content.isBlank() || quotes > depth) depth = quotes
+        }
+    }
+
+    private fun definition(content: String): MdDefinition? {
+        val (label, target) = DEFINITION.matchEntire(content)?.destructured ?: return null
+        // `[^x]: …` is a footnote.
+        if (label.isBlank() || label.startsWith('^')) return null
+        return MdDefinition(normalizeLabel(label), target.removeSurrounding("<", ">"))
+    }
+
+    /** [labels] are normalized ([normalizeLabel]). */
+    internal fun references(line: String, labels: Set<String>): List<IntRange> = buildList {
+        // Brackets are looked for outside code spans; the label is read from the line as written, code spans included.
+        val outside = stripCodeSpans(line)
+        var match = REFERENCE.find(outside)
+        while (match != null) {
+            val text = match.groups[1]!!.range
+            val explicit = match.groups[2]?.range
+            val label = explicit?.takeIf { it.last > it.first + 1 } ?: text
+            val defined = normalizeLabel(line.substring(label.first + 1, label.last)) in labels
+            if (defined) add(match.range)
+            match = REFERENCE.find(outside, if (defined || explicit == null) match.range.last + 1 else explicit.first)
+        }
+    }
+
+    internal fun normalizeLabel(label: String): String = label.trim().replace(BLANKS, " ").lowercase()
+
+    private fun isRule(line: String): Boolean {
+        if (line.indexOfFirst { it != ' ' } !in 0..3) return false
+        val marks = line.filterNot { it == ' ' || it == '\t' }
+        return marks.length >= 3 && marks[0] in "*-_" && marks.all { it == marks[0] } && !line.trimStart(' ').startsWith('\t')
+    }
 
     /** By index in [lines], whose fences are blanked ([stripFencedBlocks]); a comment in a quote ends with the quote. */
     private fun commentLines(lines: List<String>): BitSet {

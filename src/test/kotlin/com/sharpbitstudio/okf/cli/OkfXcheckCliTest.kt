@@ -3,6 +3,7 @@ package com.sharpbitstudio.okf.cli
 import com.sharpbitstudio.okf.FederatedRepo
 import com.sharpbitstudio.okf.MIB
 import com.sharpbitstudio.okf.OkfConfig
+import com.sharpbitstudio.okf.OkfVersion
 import com.sharpbitstudio.okf.OkfXcheck
 import com.sharpbitstudio.okf.assertSameText
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -368,6 +369,23 @@ class OkfXcheckCliTest {
             OkfXcheck.check(hubRepo, listOf(FederatedRepo(satA, OkfConfig.load(satA))))
         }
         assertEquals("satellites [sat-a] do not match the hub's okf.yaml satellites [sat-a, sat-b]", e.message)
+    }
+
+    @Test
+    fun `each repository is read by its own version`() {
+        write(hub, "docs/features/guide.md", "---\ntype: yes\n---\n# G\n")
+        write(satA, "docs/OTHER.md", note(hub = "features/guide"))
+        write(satA, "docs/LINKS.md", "---\ntype: Guide\n---\n[`hub/gone/x.kt`][a]\n\n[a]: OTHER.md\n")
+        fun problems(hubVersion: OkfVersion, satAVersion: OkfVersion): List<String> {
+            val satellites = listOf(FederatedRepo(satA, OkfConfig.load(satA), satAVersion), FederatedRepo(satB, OkfConfig.load(satB)))
+            return OkfXcheck.check(FederatedRepo(hub, OkfConfig.load(hub), hubVersion), satellites).problems.map { it.toString() }
+        }
+        val reference = "sat-a/docs/LINKS.md:4: `hub/gone/x.kt`: file not found in hub — fix the path, or opt the line out with `<!-- okf: ignore-refs -->`"
+        fun hubProblem(type: String) =
+            "sat-a/docs/OTHER.md:3: hub 'features/guide' resolves to hub/docs/features/guide.md, which is not a Feature Record (type '$type')"
+        assertEquals(listOf(reference, hubProblem("true")), problems(OkfVersion.V0_2, OkfVersion.V0_2))
+        assertEquals(listOf(reference, hubProblem("yes")), problems(OkfVersion.V0_3, OkfVersion.V0_2))
+        assertEquals(listOf(hubProblem("true")), problems(OkfVersion.V0_2, OkfVersion.V0_3))
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.sharpbitstudio.okf
 
 import java.net.URLDecoder
+import java.util.BitSet
 
 /** A document handed to [OkfRefChecker]: bundle-relative path and full text (frontmatter included). */
 data class RefDoc(val path: String, val text: String)
@@ -46,8 +47,7 @@ internal data class SiblingCheckResult(val findings: List<Pair<SiblingRef, Strin
  * of two or more segments must match a single file or directory (several candidates = "qualify the
  * path"); a single segment only needs to exist, and a package-relative path may exist under several
  * roots (main + test = one package) — unless it carries a line number, which always needs a unique
- * file. Markdown links resolve relative to the document only (as rendered); the repository root
- * itself counts as an existing directory.
+ * file.
  *
  * `okf xcheck` reuses both halves across repositories: [siblingRefs] yields the references this repo's [check]
  * skips as sibling-repo references, and [checkSiblingRefs] on the checker of the target repo resolves them there.
@@ -61,6 +61,7 @@ class OkfRefChecker(
     private val externalRepos: Set<String> = emptySet(),
     /** Extensions (`ref_extensions`, [OkfConfig]) accepted on top of [EXTENSIONS]. */
     refExtensions: List<String> = emptyList(),
+    private val version: OkfVersion = OkfVersion.V0_2,
     /** Returns the subset of the given repo-relative paths that `.gitignore` excludes; called once per [check]. */
     private val ignored: (Collection<String>) -> Set<String> = { emptySet() },
 ) {
@@ -98,8 +99,8 @@ class OkfRefChecker(
             val docRepoPath = if (bundlePath.isEmpty()) doc.path else "$bundlePath/${doc.path}"
             val docDir = docRepoPath.substringBeforeLast('/', "")
             val seen = mutableSetOf<Pair<Int, String>>()
-            scannedLines(doc.text).forEach { (lineNo, line) ->
-                for (ref in refsOnLine(line)) {
+            scannedRefs(doc.text).forEach { (lineNo, refs) ->
+                for (ref in refs) {
                     if (ref !is PathRef || !seen.add(lineNo to ref.text)) continue
                     val resolution = resolve(ref, docDir)
                     if (resolution is Resolution.Sibling) add(SiblingRef(doc.path, lineNo, resolution.repo, resolution.path, ref))
@@ -150,8 +151,8 @@ class OkfRefChecker(
             val docRepoPath = if (bundlePath.isEmpty()) doc.path else "$bundlePath/${doc.path}"
             val docDir = docRepoPath.substringBeforeLast('/', "")
             val seen = mutableSetOf<Pair<Int, String>>()
-            scannedLines(doc.text).forEach { (lineNo, line) ->
-                for (ref in refsOnLine(line)) {
+            scannedRefs(doc.text).forEach { (lineNo, refs) ->
+                for (ref in refs) {
                     if (!seen.add(lineNo to ref.text)) continue
                     checked++
                     when (val outcome = verify(ref, docDir)) {
@@ -167,21 +168,24 @@ class OkfRefChecker(
         return RefCheckResult(findings.sortedWith(compareBy({ it.doc }, { it.line })), checked)
     }
 
-    /** Body lines (1-based file line numbers) that are scanned: frontmatter, fences and opted-out lines are left out. */
-    private fun scannedLines(text: String): List<Pair<Int, String>> {
+    private fun scannedRefs(text: String): Sequence<Pair<Int, List<Ref>>> {
         val body = OkfFrontmatter.body(text)
         val offset = OkfFrontmatter.normalize(text).split('\n').size - body.split('\n').size
+        val lines = OkfMarkdown.stripFencedBlocks(body).split('\n')
+        // Over the whole body, opted-out lines included: a label defined there still names its links elsewhere.
+        val definitions = if (version < OkfVersion.V0_3) emptyMap() else OkfMarkdown.definitions(lines)
+        val labels = definitions.values.map { it.label }.toSet()
         var inIgnoreBlock = false
-        return OkfMarkdown.stripFencedBlocks(body).split('\n').mapIndexedNotNull { i, line ->
+        return lines.asSequence().mapIndexedNotNull { i, line ->
             // Markers quoted as code (e.g. in docs that describe them) are not markers.
             val prose = OkfMarkdown.stripCodeSpans(line)
             when {
                 IGNORE_START in prose -> null.also { inIgnoreBlock = true }
                 IGNORE_END in prose -> null.also { inIgnoreBlock = false }
                 inIgnoreBlock || IGNORE_LINE in prose -> null
-                else -> offset + i + 1 to line
+                else -> offset + i + 1 to (definitions[i]?.let { listOfNotNull(linkRef(it.target)) } ?: refsOnLine(line, labels))
             }
-        }
+        }.constrainOnce()
     }
 
     internal sealed interface Ref {
@@ -197,13 +201,17 @@ class OkfRefChecker(
         val badLines: Boolean = false,
     ) : Ref
 
-    private data class LinkRef(override val text: String, val target: String) : Ref
+    private data class LinkRef(override val text: String, val target: String, val inBundle: String? = null) : Ref
 
-    private fun refsOnLine(line: String): List<Ref> = buildList {
+    private fun refsOnLine(line: String, labels: Set<String>): List<Ref> = buildList {
         val links = OkfMarkdown.links(line)
+        val references = if (labels.isEmpty()) emptyList() else OkfMarkdown.references(line, labels)
+        val labelColumns = BitSet()
+        links.forEach { labelColumns.set(it.text.first, it.text.last + 1) }
+        references.forEach { labelColumns.set(it.first, it.last + 1) }
         for (span in OkfMarkdown.codeSpans(line)) {
             // A code span as link text (`[`API_PLAN.md`](../../x/API_PLAN.md)`) is a label; the target is the reference.
-            if (links.any { span.column in it.text }) continue
+            if (labelColumns[span.column]) continue
             val written = span.content.trim()
             // `Foo.java:23, 35`: the space inside a line list is not a placeholder marker.
             val token = LINE_LIST_SPACE.replace(written, ",")
@@ -212,11 +220,16 @@ class OkfRefChecker(
                 parsePathRef(if (variant == token) written else variantLabel(token, variant), variant)?.let(::add)
             }
         }
-        for (link in links) {
-            val path = link.target.substringBefore('#').substringBefore('?')
-            if (path.isEmpty() || path.startsWith('/') || URL_SCHEME.containsMatchIn(path)) continue
-            add(LinkRef(link.target, percentDecode(path) ?: path))
-        }
+        links.forEach { link -> linkRef(link.target)?.let(::add) }
+    }
+
+    private fun linkRef(target: String): LinkRef? {
+        val path = target.substringBefore('#').substringBefore('?')
+        if (path.isEmpty() || URL_SCHEME.containsMatchIn(path)) return null
+        val decoded = percentDecode(path) ?: path
+        if (!path.startsWith('/')) return LinkRef(target, decoded)
+        if (version < OkfVersion.V0_3 || path.startsWith("//")) return null
+        return normalize(decoded)?.let { LinkRef(target, decoded, inBundle = it) }
     }
 
     private fun parsePathRef(label: String, variant: String): PathRef? {
@@ -245,12 +258,17 @@ class OkfRefChecker(
 
     private fun verify(ref: Ref, docDir: String): Outcome = when (ref) {
         is LinkRef -> {
-            val resolved = normalize(join(docDir, ref.target.trimEnd('/')))
+            val inBundle = ref.inBundle
+            val resolved = normalize(if (inBundle == null) join(docDir, ref.target.trimEnd('/')) else join(bundlePath, inBundle))
             when {
+                inBundle == "" -> Outcome.Ok
                 resolved == null -> Outcome.Ok // leaves the repo: a sibling checkout, not checkable here
                 // `""` is the repository root itself: it exists, though no indexed file names it.
                 resolved.isEmpty() || index.isFile(resolved) || index.isDir(resolved) -> Outcome.Ok
-                else -> Outcome.Unresolved("link target `${ref.target}` not found (resolved against the document: $resolved)", listOf(resolved))
+                else -> {
+                    val base = if (inBundle == null) "the document" else "the bundle root"
+                    Outcome.Unresolved("link target `${ref.target}` not found (resolved against $base: $resolved)", listOf(resolved))
+                }
             }
         }
         is PathRef -> verifyPath(ref, docDir)

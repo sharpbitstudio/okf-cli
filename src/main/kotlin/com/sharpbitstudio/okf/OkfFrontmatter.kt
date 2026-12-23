@@ -55,9 +55,13 @@ object OkfFrontmatter {
     /** Markdown body after the closing `---` of the frontmatter (the whole text when there is none), LF-normalized. */
     fun body(text: String): String {
         val lines = normalize(text).split('\n')
-        if (lines.first().trimEnd() != "---") return lines.joinToString("\n")
-        val close = (1 until lines.size).firstOrNull { lines[it].trimEnd() == "---" } ?: return ""
-        return lines.drop(close + 1).joinToString("\n")
+        return lines.drop(bodyStart(lines)).joinToString("\n")
+    }
+
+    internal fun bodyStart(lines: List<String>): Int {
+        if (lines.first().trimEnd() != "---") return 0
+        val close = (1 until lines.size).firstOrNull { lines[it].trimEnd() == "---" } ?: return lines.size
+        return close + 1
     }
 
     fun parse(text: String, version: OkfVersion = OkfVersion.V0_2): Frontmatter {
