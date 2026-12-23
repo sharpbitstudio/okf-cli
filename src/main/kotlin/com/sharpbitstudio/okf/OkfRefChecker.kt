@@ -215,7 +215,7 @@ class OkfRefChecker(
         for (link in links) {
             val path = link.target.substringBefore('#').substringBefore('?')
             if (path.isEmpty() || path.startsWith('/') || URL_SCHEME.containsMatchIn(path)) continue
-            add(LinkRef(link.target, percentDecode(path)))
+            add(LinkRef(link.target, percentDecode(path) ?: path))
         }
     }
 
@@ -477,17 +477,16 @@ class OkfRefChecker(
          * [text] with control characters and line separators as `\uNNNN` (as `okf init` shows them), so a finding stays
          * one printable line.
          */
-        private fun printable(text: String): String =
+        internal fun printable(text: String): String =
             if (text.none(::unprintable)) text else text.map { if (unprintable(it)) "\\u%04x".format(it.code) else it.toString() }.joinToString("")
 
         private fun unprintable(c: Char) = c.isISOControl() || c == '\u2028' || c == '\u2029'
 
-        /** `%20`-style escapes in link targets (`Plaza%20Notes.md`); a malformed escape leaves the target as written. */
-        private fun percentDecode(path: String): String =
+        internal fun percentDecode(path: String): String? =
             try {
                 URLDecoder.decode(path.replace("+", "%2B"), Charsets.UTF_8)
             } catch (_: IllegalArgumentException) {
-                path
+                null
             }
     }
 }

@@ -16,7 +16,7 @@ object OkfCodePaths {
     /** More matched files than this is reported as over-broad (a warning, not a problem). */
     const val OVER_BROAD = 100
 
-    private val WINDOWS_DRIVE = Regex("""^[A-Za-z]:""")
+    internal val WINDOWS_DRIVE = Regex("""^[A-Za-z]:""")
 
     /** The globs of a document — `null` when `code_paths` is absent or not a list of strings ([validate] reports that). */
     fun globs(fm: Frontmatter.Present): List<String>? {
