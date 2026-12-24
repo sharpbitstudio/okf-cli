@@ -416,9 +416,9 @@ URL with a host, which is not fetched. The value itself is a string.
 
 In 0.3, a path is relative to the file that holds it, or starts with `/` and is relative to the bundle root. It is a URI
 reference: percent escapes are decoded (`two%20words.md`), and a `#`, a `?`, a `%` that is not a valid escape and `%2F`
-are problems. So are a backslash, a control character, a drive letter, an empty segment (`a//b.md`, a trailing `/`)
-and a path that climbs above the bundle root. The path is compared in exact case with the files of the bundle. An ADR
-may name another ADR file that has no frontmatter yet.
+are problems. So are a backslash, a control character, a drive letter, an empty segment (`a//b.md`, a trailing `/`), a
+last segment `.` or `..`, and a path that climbs above the bundle root. The path is compared in exact case with the
+files of the bundle. An ADR may name another ADR file that has no frontmatter yet.
 
 The ADR index writes a path that starts with `/` as `./<file>`, because GitHub resolves a leading `/` from the
 repository root; a relative path is written as it is. In 0.3 it takes the ADR number from the percent-decoded last part
