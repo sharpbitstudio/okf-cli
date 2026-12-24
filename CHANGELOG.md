@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 — 2026-12-24
+
+Support for OKF 0.3, chosen by each bundle: one that declares `okf_version: "0.2"` is judged by the same rules as
+before, and one that declares `"0.3"`, which `okf check` of earlier versions rejects, by the rules of that version.
+There are no new `okf.yaml` keys or command-line flags. `okf init` now starts a new bundle on OKF 0.3. For a bundle
+that stays on 0.2, two things can differ from 1.0.2: the ADR index, when an `amended` date has blanks or a line break
+around it, and the text of the three messages about the version in the root `index.md`. A repository takes the release
+with `./okfw --update 1.1.0`; the launcher is the same as in every release since 1.0.0, so in a repository set up with
+one of them only the pin file changes. The GitHub Actions are the same as in 1.0.1 and 1.0.2, so a workflow needs no
+new `uses:` reference; the xcheck action runs the version the hub pins. Code that uses the jar as a Kotlin library has
+to be compiled again, with Kotlin 2.4.0 or later.
 
 - A bundle may declare OKF 0.3: with `okf_version: "0.3"` in the bundle-root `index.md`, every command judges it by the
   rules of that version. Among them: the root `index.md` may hold a title, a description and other keys; timestamps may
