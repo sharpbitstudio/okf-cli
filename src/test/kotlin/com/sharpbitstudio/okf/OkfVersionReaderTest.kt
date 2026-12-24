@@ -195,14 +195,14 @@ class OkfVersionReaderTest {
         features.resolve("index.md").writeText(
             OkfIndexRenderer.renderFeaturesIndex(features, config.indexCommand, config.indexLanguage, OkfVersion.V0_3),
         )
-        assertEquals(emptyList<String>(), OkfChecker.check(dir, config, strict = true, version = OkfVersion.V0_3).problems)
+        assertEquals(emptyList<String>(), OkfChecker.check(dir, config, strict = true).problems)
         assertEquals(
             listOf(
                 "guide.md: status '[]' must be one of [draft, stable, deprecated]",
-                "index.md: okf_version must be the string \"0.2\" (quoted), got '0.3'",
+                "index.md: okf_version must be the string \"0.2\" or \"0.3\" (quoted), got '0.3'",
                 "features/index.md: out of date or edited by hand — run ${config.indexCommand}",
             ),
-            OkfChecker.check(dir, config, strict = true).problems,
+            OkfChecker.check(dir, config, strict = true, version = OkfVersion.V0_2).problems,
         )
     }
 

@@ -25,31 +25,52 @@ first published by Google Cloud for knowledge bundles: a directory of Markdown d
 
 | | |
 |---|---|
-| OKF spec implemented | [v0.2][okf-0.2]: the bundle-root `index.md` must declare `okf_version: "0.2"` |
-| Latest published OKF spec | [v0.3][okf-0.3] (checked 2026-12-22); `okf check` rejects `okf_version: "0.3"` |
+| OKF specs implemented | [v0.2][okf-0.2] and [v0.3][okf-0.3]: the bundle-root `index.md` must declare `okf_version: "0.2"` or `okf_version: "0.3"`, which selects the rules (v0.3 needs okf-cli 1.1.0 or later) |
+| Latest published OKF spec | [v0.3][okf-0.3] (checked 2026-12-24) |
 
 [okf-0.2]: https://github.com/open-knowledge-format/open-knowledge-format/blob/0b87c52c6ef999286c745e19998fdfcd03d5dbee/SPEC.md
 [okf-0.3]: https://github.com/open-knowledge-format/open-knowledge-format/blob/527e81aff55992be21507e97004286789126f88c/SPEC.md
 
-How the checks relate to the v0.2 spec:
+How the checks of a bundle that declares `"0.3"` relate to the v0.3 spec:
 
-- **From the spec:** `type` is required; `status`, when present, is `draft`, `stable` or `deprecated`;
-  `generated` and `verified` stamps carry `by` and an ISO 8601 `at` with an offset or `Z` (`verified` may also be
-  a list of stamps); `stale_after` is an ISO 8601 instant and gives a warning once it has passed; `index.md` is
-  reserved and carries no frontmatter, except `okf_version` on the bundle root.
-- **Stricter than the spec:** the bundle-root `index.md` with `okf_version: "0.2"` is required; `type` comes
-  from a taxonomy of eight built-in types (`ADR`, `Feature Record`, `Plan`, `Guide`, `Risk Register`,
-  `Convention`, `Product Spec`, `Satellite Note`), which a repo can extend with `extra_types`; ADRs are named
-  `adr/ADR-NNN-<slug>.md` and need `title`, `description`, `tags`, an `adr_status` consistent with `status`, and
-  an `adr_date`.
-- **Additions beyond the spec:** `code_paths` (the code a document describes), `superseded_by` and `amended` on
-  ADRs, `hub` / `repos` (documentation spread over several repos), `Docs-Impact:` commit trailers, code
-  references in document bodies, generated sub-indexes.
-- **Not checked:** `sources`, `usage_window`, the Attested Computation fields, and `log.md` (skipped as a
-  reserved name).
+- **From the spec:** every frontmatter block is a YAML 1.2 mapping (core schema) without repeated keys; `generated.at`,
+  `verified` `at` and `stale_after` are RFC 3339 date-times with an offset or `Z`, or dates, and `stale_after` gives a
+  warning from that moment on; an empty `status`, `stale_after`, `superseded_by` or `tags` counts as absent, and `tags`
+  as one string is one tag; `index.md` and `log.md` are reserved and carry no frontmatter, except `index.md` at the
+  bundle root; links that start with `/` resolve from the bundle root; names that start with `.` are not part of the
+  bundle.
+- **Stricter than the spec:**
+  - the bundle-root `index.md` with a supported `okf_version` is required;
+  - `type` comes from a taxonomy of eight built-in types (`ADR`, `Feature Record`, `Plan`, `Guide`, `Risk Register`,
+    `Convention`, `Product Spec`, `Satellite Note`), which a repo can extend with `extra_types`; frontmatter without
+    `type` is a problem, and with `--strict` so is a file without frontmatter;
+  - `status`, when present, is `draft`, `stable` or `deprecated`, and `generated` and `verified` are not empty and need
+    both `by` and `at`;
+  - `superseded_by` outside ADRs is allowed only with `status: deprecated` and names an existing document of the bundle
+    or an `http(s)` URL;
+  - ADRs are named `adr/ADR-NNN-<slug>.md` and need `title`, `description`, `tags`, an `adr_status` consistent with
+    `status`, and an `adr_date`; `superseded_by` is required on a superseded ADR and names another ADR;
+  - every level-2 heading of a `log.md` is a date, newest first;
+  - links to files that do not exist are findings;
+  - symbolic links are not part of the bundle, also when they point into it.
+- **Read differently:** the `---` lines may have trailing blanks, and frontmatter after blank lines is an error; the
+  YAML syntax is that of SnakeYAML, a YAML 1.1 parser, with the value types of the core schema; timestamps have at
+  most nine fraction digits, offsets up to 18 hours and no leap second; a relative link may leave the bundle and is
+  then checked in the repository; reference definitions are recognised in the common forms only
+  ([`docs/authoring.md`](docs/authoring.md#links)).
+- **Additions beyond the spec:** `code_paths` (the code a document describes), `amended` on ADRs, `hub` / `repos`
+  (documentation spread over several repos), `Docs-Impact:` commit trailers, code references in document bodies,
+  generated sub-indexes.
+- **Not checked:** `sources`, `usage_window`, `resource`, `license`, the Attested Computation fields, trust tiers, the
+  form of actors, and the entries of a log file.
 
-A new OKF version arrives as a new okf-cli release; a bundle that declares `0.2` keeps the 0.2 rules within a
-major version (see [Compatibility](docs/reference.md#compatibility)).
+In a bundle that declares `"0.2"`, plain YAML values are those of YAML 1.1, every timestamp needs a time, the root
+`index.md` holds no key but `okf_version`, dot names and symbolic links are read like any other, `superseded_by` is
+checked on ADRs only, and log files, links that start with `/` and reference definitions are not checked.
+[`docs/reference.md`](docs/reference.md#okf-versions) lists every difference and the steps to move a bundle to 0.3.
+
+A new OKF version arrives as a new okf-cli release; the rules of a declared version stay the same within a major version
+(see [Compatibility](docs/reference.md#compatibility)).
 
 ## Status
 
@@ -122,7 +143,8 @@ finding the document it names and line 1, and an impact finding about a commit t
 The documentation is this repo's own OKF bundle ([`docs/index.md`](docs/index.md)), checked by its own build:
 
 - [`docs/reference.md`](docs/reference.md): the CLI (options, exit codes), the `okf.yaml` schema, the bundle
-  rules, the cross-repo check (`xcheck`), how to run the tool, and the compatibility contract;
+  rules, the OKF versions and how they differ, the cross-repo check (`xcheck`), how to run the tool, and the
+  compatibility contract;
 - [`docs/authoring.md`](docs/authoring.md): writing documents that pass the checks (frontmatter, `code_paths` globs,
   code references and how to opt a line out, `Docs-Impact:` trailers, first steps for documents and ADRs);
 - [`docs/launcher.md`](docs/launcher.md): the launcher `okfw`, its pin file, `okfw --update` / `--verify` and the

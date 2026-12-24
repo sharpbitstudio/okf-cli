@@ -1,14 +1,14 @@
 ---
 type: Guide
 title: "okf CLI reference"
-description: "The okf CLI (commands, options, exit codes), the okf.yaml schema, the bundle rules the tool enforces in multi-repo setups, the hub's cross-repo check (xcheck), starting a bundle and writing the launcher (init, wrapper), how to run the tool, and the compatibility contract."
-tags: [okf, cli, okf-yaml, satellite-note, xcheck, init, wrapper, compatibility, reference]
+description: "The okf CLI (commands, options, exit codes), the okf.yaml schema, the bundle rules the tool enforces in multi-repo setups, how the rules of OKF 0.2 and 0.3 bundles differ and how to move a bundle to 0.3, the hub's cross-repo check (xcheck), starting a bundle and writing the launcher (init, wrapper), how to run the tool, and the compatibility contract."
+tags: [okf, cli, okf-yaml, okf-version, satellite-note, xcheck, init, wrapper, compatibility, reference]
 code_paths: ["src/main/kotlin/com/sharpbitstudio/okf/**"]
 ---
 # okf CLI reference
 
-okf-cli builds one CLI, `okf`, for OKF (Open Knowledge Format, v0.2) docs bundles. Three commands work on a
-repo's bundle (`docs_root` in `okf.yaml`, default `docs`):
+okf-cli builds one CLI, `okf`, for OKF (Open Knowledge Format) docs bundles, v0.2 and v0.3
+([OKF versions](#okf-versions)). Three commands work on a repo's bundle (`docs_root` in `okf.yaml`, default `docs`):
 
 - `okf index` regenerates `<docs_root>/adr/index.md` and `<docs_root>/features/index.md` from frontmatter
   (each only when its directory exists) and, in the hub, the "Repos" section of `<docs_root>/index.md`;
@@ -93,13 +93,14 @@ Every command:
 
 - `okf: <usage error>` on stderr, followed by the usage text (exit `2`);
 - `okf <command>: <message>` on stderr for an `okf.yaml` or `--repo` error (exit `2`) and for an operation that
-  cannot complete (exit `1`), e.g. `okf index: adr/<file>: unknown or missing adr_status '<value>'`.
+  cannot complete (exit `1`), e.g. `okf index: adr/<file>: unknown or missing adr_status '<value>'` or, in a 0.3
+  bundle, `okf index: <path> is a symbolic link — replace it with a regular file`.
 
 `okf index` prints nothing when it succeeds.
 
 `okf check`:
 
-- `OKF WARNING: <warning>` on stderr, one per warning (e.g. a `stale_after` in the past, an over-broad
+- `OKF WARNING: <warning>` on stderr, one per warning (e.g. a `stale_after` that has passed, an over-broad
   `code_paths` glob, and the code-reference findings without `--refs-strict`);
 - `OKF INFO: N files not yet migrated (no frontmatter); --strict makes them failures.` on stdout, without `--strict`;
 - ``OKF INFO: N <kinds> have no `code_paths`; --code-paths-required makes them failures.`` on stdout, without
@@ -226,7 +227,7 @@ java -jar okf-cli-<version>-all.jar init --launcher=false --index-command="java 
 ```
 
 `okf init` writes the two files a bundle needs: `okf.yaml` at the work-tree root and the bundle-root
-`<docs_root>/index.md` (frontmatter `okf_version: "0.2"`, a title and one sentence). It creates the docs root and
+`<docs_root>/index.md` (frontmatter `okf_version: "0.3"`, a title and one sentence). It creates the docs root and
 its parent directories as needed and adds no other bundle file (no `adr/` or `features/`). Unless `--launcher=false`,
 it also writes the launcher `okfw` / `okfw.cmd`, the pin and `.gitattributes` as
 [`okf wrapper`](#the-launcher-okf-wrapper) does, but create-only (below). `--repo` must be the git work-tree root, as
@@ -260,10 +261,14 @@ A **repository without documentation** is one whose docs root is absent, or exis
 launcher and with `--launcher=false`.
 
 `--adopt` uses a docs root that already holds documentation as the bundle. No existing file is changed: a valid
-bundle-root `index.md` is kept (`[kept]`), and one that `okf check` would reject is a conflict. The documents
-found are named in an info line (`okf check --strict` lists the ones without frontmatter), and an existing `adr/`
-or `features/` gets one too, because `okf check` then requires its generated `index.md`, which the index command
-creates or replaces. The strict check passing right after `init` is not promised for an adopted docs root.
+bundle-root `index.md` is kept (`[kept]`), and one that `okf check` would reject by the rules of the version it
+declares is a conflict ([OKF versions](#okf-versions)), in a 0.3 bundle also one that is a symbolic link. Without a
+bundle-root `index.md`, `init` writes one that declares 0.3, so `okf check` judges the documents by the 0.3 rules. The
+documents found are named in an info line (`okf check --strict` lists the ones without frontmatter), and an existing
+`adr/` or `features/` gets one too, because `okf check` then requires its generated `index.md`, which the index command
+creates or replaces. These lines do not depend on the version: `init` counts every `.md` file below the docs root, dot
+names and files behind symbolic links included, and names an `adr/` or `features/` that is a symbolic link, although it
+has no index in a 0.3 bundle. The strict check passing right after `init` is not promised for an adopted docs root.
 
 ## The launcher (`okf wrapper`)
 
@@ -345,16 +350,124 @@ satellites:
     index: https://github.com/example-org/plaza-web-app/blob/main/docs/index.md
 ```
 
+## OKF versions
+
+The bundle-root `index.md` declares the version of the OKF spec that the bundle follows, as a quoted string:
+
+```yaml
+---
+okf_version: "0.3"
+---
+```
+
+okf-cli supports `"0.2"` and `"0.3"`, and every command judges the bundle by the rules of the declared version;
+`okf.yaml` is read the same way for both. Only a file named exactly `index.md` counts, on every operating system.
+Everything else is judged by the 0.2 rules, and `okf check` reports it: no such file, no frontmatter or frontmatter
+that does not parse, no `okf_version`, an unquoted value (a number) and a version that is not supported. A root
+`index.md` that only the YAML rules of 0.3 reject still declares 0.3, and `okf check` reports what they reject.
+
+### Differences between 0.2 and 0.3
+
+| | `"0.2"` | `"0.3"` |
+|---|---|---|
+| Keys of the root `index.md` | `okf_version` only | `okf_version` and any other key |
+| Plain YAML values | YAML 1.1 | the YAML 1.2 core schema ([Values](#values)) |
+| `generated.at`, `verified` `at`, `stale_after` | a date-time with an offset or `Z` in any form that Java's `OffsetDateTime` reads: also without seconds, with an offset such as `+02`, or with a year that does not have four digits | a date-time with seconds and an offset or `Z`, or a date ([Values](#values)) |
+| `stale_after` gives a warning | after that instant | from that instant on |
+| Empty `status`, `stale_after`, `superseded_by`, `tags` | a blank `status` or `stale_after` counts as absent, `[]` does not; an empty `superseded_by` is a problem on an ADR that is not `Superseded` | no value, a blank string and `[]` count as absent |
+| `tags` as one string | split at commas in the indexes; a problem on an ADR | one tag, not split; accepted on an ADR when it holds no comma |
+| `superseded_by` on an ADR | a relative path as written, looked up through the file system | a relative path or `/adr/ADR-NNN-<slug>.md`, percent-decoded, within the bundle, compared in exact case ([`superseded_by`](#superseded_by)) |
+| `superseded_by` in the ADR index | linked as written; the ADR number comes from the last part of the path as written | `/…` is linked as `./<file>`; the number comes from the decoded last part ([`superseded_by`](#superseded_by)) |
+| `superseded_by` on other documents | not checked | checked ([`superseded_by`](#superseded_by)) |
+| Names that start with `.`, symbolic links | read like any other | not part of the bundle ([What belongs to the bundle](#what-belongs-to-the-bundle)) |
+| Log files, `<directory>/log.md` | not checked | checked ([Log files](#log-files)) |
+| Links that start with `/` | skipped | checked from the bundle root ([authoring.md](authoring.md#links)) |
+| Reference definitions, `[label]: target` | not recognised | checked ([authoring.md](authoring.md#links)) |
+| Code spans in the text of a reference-style link | checked like any other | not a reference when the label is defined ([authoring.md](authoring.md#code-spans)) |
+| `hub:` of a Satellite Note, by the version of the hub | the file system decides how `xcheck` reports a name in another case | the name is compared in exact case ([Cross-repo check](#cross-repo-check-xcheck)) |
+| Marker lines of the "Repos" section | matched in the whole file | matched below the frontmatter |
+
+#### Values
+
+The YAML rules apply to the frontmatter of every file of the bundle.
+
+- 0.3 reads `yes`, `no`, `on` and `off` as text; booleans are `true` and `false` (also `True`, `TRUE`, `False`,
+  `FALSE`). 0.2 reads all of them as booleans.
+- 0.3 shows a number as it is written, in findings and in the indexes: `010`, `1.10`, `1e3`. 0.2 shows `8`, `1.1` and
+  `1000.0`. Forms that only YAML 1.1 knows (`1_000`, `1:30`, `0b11`) are text in 0.3. The other way round, `08` and
+  `0o17` are text in 0.2 and numbers in 0.3, so quote them where text is meant, such as a tag.
+- In 0.3, `<<` is an ordinary key; in 0.2 it merges a mapping. A value with an explicit `!!int`, `!!float`, `!!bool` or
+  `!!null` tag has to have a form of the core schema in 0.3: `!!bool yes` and `!!int 1_000`, which 0.2 reads, are
+  errors.
+- A repeated key is an error in both, but keys are compared as they are read: `yes` and `on`, or `1` and `0x1`, are the
+  same key in 0.2 and two keys in 0.3.
+- In both, a date stays the text as written, and a number is not a string: `tags: [2024]` is a problem on an ADR.
+
+A 0.3 timestamp is `YYYY-MM-DDThh:mm:ss`, optionally with a fraction of at most nine digits, and then `Z` or an offset
+`+hh:mm` / `-hh:mm` of at most 18 hours (`t` and `z` are accepted too), or a date `YYYY-MM-DD`, which means the start of
+that day in UTC. A leap second (`:60`) is not accepted.
+
+#### `superseded_by`
+
+When an ADR needs or may have it is the same in both versions, an empty value aside ([Bundle rules](#bundle-rules)).
+On any other document, 0.3 allows it only with `status: deprecated`, and it names what replaces the document: another
+document of the bundle, whose `type` is a non-blank string (an unquoted `2024` is a number), or an `http:` or `https:`
+URL with a host, which is not fetched. The value itself is a string.
+
+In 0.3, a path is relative to the file that holds it, or starts with `/` and is relative to the bundle root. It is a URI
+reference: percent escapes are decoded (`two%20words.md`), and a `#`, a `?`, a `%` that is not a valid escape and `%2F`
+are problems. So are a backslash, a control character, a drive letter, an empty segment (`a//b.md`, a trailing `/`)
+and a path that climbs above the bundle root. The path is compared in exact case with the files of the bundle. An ADR
+may name another ADR file that has no frontmatter yet.
+
+The ADR index writes a path that starts with `/` as `./<file>`, because GitHub resolves a leading `/` from the
+repository root; a relative path is written as it is. In 0.3 it takes the ADR number from the percent-decoded last part
+of the path, so `./%41DR-002-cache.md` is shown as `ADR-002`.
+
+#### What belongs to the bundle
+
+Below the bundle root, a 0.3 bundle holds no file and no directory whose name starts with `.`, and nothing behind a
+symbolic link, whether the link points into the bundle or out of it. `check`, `impact`, `xcheck` and the generated
+indexes leave them out, the `README.md` that `adr_readme_link: auto` looks for included. An `adr/` or `features/` that
+is a symbolic link has no index. The bundle root itself may be a link or start with `.`, and a root `index.md` that is a
+link is still read for the declared version.
+
+An index that is itself a symbolic link (the root `index.md`, or the `index.md` of `adr/` or `features/`) is a problem
+in `okf check`; `okf index` stops at it with exit `1` before it writes anything, since writing would change the file the
+link points to. Windows junctions are not recognised as links.
+
+`code_paths` and the targets of references in document bodies are about the repository, not the bundle, so a document
+may refer to a file below a dot directory in both versions.
+
+#### Log files
+
+In a 0.3 bundle a log file, `<directory>/log.md` in any directory of the bundle, also at its root, has no frontmatter,
+and each of its level-2 headings is a date, `## YYYY-MM-DD`, not later than the date above it (newest first; the same
+date may repeat). The rest is free text. Only headings written with `##` count, not underlined ones; headings in
+fenced blocks, block quotes and HTML comments are not looked at. Lists are not recognised, so an indented `##` line of
+a list item counts when it has at most three spaces before it. When a log file has frontmatter, only that is reported.
+
+### Moving a bundle to 0.3
+
+1. Pin okf-cli 1.1.0 or later: `./okfw --update 1.1.0`. In a federation, a repository declares 0.3 once every okf-cli
+   that checks it is 1.1.0 or later, so update the hub first: an older hub reads the repository by the 0.2 rules, dot
+   names, symbolic links and YAML 1.1 values included, and does not say so.
+2. Set `okf_version: "0.3"` in the root `index.md`; `title` and `description` may join it.
+3. Regenerate the indexes with the index command (`./okfw index`).
+4. Run `./okfw check --strict --refs-strict --code-paths-required` and fix what it reports.
+
 ## Bundle rules
 
 What the tool enforces beyond the frontmatter of single documents (how those rules relate to the OKF spec is
-summarised in the [README](../README.md); how to write documents that pass them, in [authoring.md](authoring.md)):
+summarised in the [README](../README.md#okf-version); what differs by the declared version, in
+[OKF versions](#okf-versions); how to write documents that pass them, in [authoring.md](authoring.md)):
 
 - **Document types** (`type`): the built-in types `ADR`, `Feature Record`, `Plan`, `Guide`, `Risk Register`,
   `Convention`, `Product Spec`, `Satellite Note`, plus the names in `extra_types`. Only the built-in `ADR`,
   `Feature Record` and `Satellite Note` carry rules of their own.
 - **ADRs** (`type: ADR`, files named `adr/ADR-NNN-<slug>.md` with a three-digit number): an ADR needs a non-empty
-  `title` and `description`, `tags` as a non-empty YAML list of strings, and `adr_date` as a valid `YYYY-MM-DD` date;
+  `title` and `description`, `tags` as a non-empty YAML list of non-blank strings (in a 0.3 bundle also one string
+  without a comma), and `adr_date` as a valid `YYYY-MM-DD` date;
   `amended`, when present, lists the dates of later changes, strictly ascending and each after `adr_date`. It is kept
   in sync both ways with the amendment markers in the body: a heading `## Update YYYY-MM-DD`,
   `### Update YYYY-MM-DD`, `## Amendment — YYYY-MM-DD` or `### Amendment — YYYY-MM-DD` at the start of a line,
@@ -367,12 +480,13 @@ summarised in the [README](../README.md); how to write documents that pass them,
   lifecycle value: `draft` for `Proposed`, `stable` for `Accepted` and `Resolved`, `deprecated` for `Superseded`,
   `Deprecated` and `Rejected`. The generated ADR index groups the entries under the headings `Accepted`,
   `Proposed`, `Resolved`, `Superseded / Deprecated` and `Rejected`, in that order, and leaves out empty ones.
-  `superseded_by` is required with `Superseded` and not allowed otherwise: a path relative to the ADR's own file,
-  not starting with `/`, to another ADR file that exists in the same `adr/` directory, usually
-  `./ADR-NNN-<slug>.md` (write it with `/`). The ADR index adds `→ [ADR-NNN](<superseded_by>)` to the entry, the
-  number taken from the last `/`-separated part of the path; when that part is not an ADR file name, the label is
-  the path as written. `code_paths` is mandatory under `--code-paths-required` only for `Accepted` and `Resolved`;
-  `okf impact` skips documents whose `status` is `deprecated`.
+  `superseded_by` is required with `Superseded` and not allowed otherwise: the path of another ADR file that exists in
+  the same `adr/` directory, relative to the ADR's own file, usually `./ADR-NNN-<slug>.md` (write it with `/`), or in
+  a 0.3 bundle from the bundle root, `/adr/ADR-NNN-<slug>.md` ([the path rules of 0.3](#superseded_by)). The ADR index
+  adds `→ [ADR-NNN](<superseded_by>)` to the entry (a path that starts with `/` becomes `./<file>` in a 0.3 bundle), the
+  number taken from the last `/`-separated part of the path, percent-decoded in a 0.3 bundle; when that part is not an
+  ADR file name, the label is the path as written. `code_paths` is mandatory under `--code-paths-required` only for
+  `Accepted` and `Resolved`; `okf impact` skips documents whose `status` is `deprecated`.
 - **`Satellite Note`**: a note in a sibling repo that belongs to a feature whose record lives in the hub.
   `hub: features/<slug>` is required (slug: lowercase letters and digits, words joined by single hyphens,
   e.g. `hub: features/checkout`) and names the hub's Feature Record in the `Docs-Impact:` ID form.
@@ -387,11 +501,12 @@ summarised in the [README](../README.md); how to write documents that pass them,
   freshness of) only those. A repo without `adr/` and `features/` needs just the bundle-root `index.md`.
 - **"Repos" section (hub)**: with `satellites` in `okf.yaml`, the bundle-root `index.md` must hold one
   `<!-- okf:repos-start -->` line followed by one `<!-- okf:repos-end -->` line (each alone on its line). Marker
-  lines are matched as whole lines anywhere in the file, fenced blocks included, so a document that shows them must
-  quote them inline or with other text on the line, never as a whole line inside a fence. `okf index`
-  replaces everything between them with a generated note naming `index_command`, a blank line and one line
-  `* [<repo>](<index>) - <description>` per satellite, in `okf.yaml` order; the text outside the markers, including
-  the heading above them, is the repo's own, and a UTF-8 BOM of the file is kept. Missing, duplicated or
+  lines are matched as whole lines anywhere below the frontmatter (in a 0.2 bundle, anywhere in the file), fenced
+  blocks included, so a document that shows them must quote them inline or with other text on the line, never as a
+  whole line inside a fence. `okf index` replaces everything between them with a generated note naming
+  `index_command`, a blank line and one line `* [<repo>](<index>) - <description>` per satellite, in `okf.yaml` order;
+  the text outside the markers, including the heading above them, is the repo's own, and a UTF-8 BOM of the file is
+  kept. Missing, duplicated or
   out-of-order markers, or a missing bundle-root `index.md`, fail `okf index` (exit `1`, nothing is written) and
   are a problem in `okf check`, which also reports a stale or hand-edited section
   (`index.md: Repos section out of date or edited by hand — run <index_command>`). Without `satellites` the
@@ -409,6 +524,10 @@ satellite checkout as `<workspace>/<repo>`. A missing checkout, a checkout that 
 satellite without `okf.yaml`, a satellite `okf.yaml` that does not parse, whose `repo` is not its directory name,
 whose `hub_repo` is not the hub's `repo` or whose `docs_root` does not exist is a setup error (exit `2`; every
 failing satellite is listed, prefixed with its name).
+
+Each repository is read by the rules of the version its own bundle declares ([OKF versions](#okf-versions)), so a hub
+and its satellites may declare different ones. `okf xcheck` does not check the root `index.md` files; `okf check` in
+each repository does.
 
 The checks (failures exit `1`, warnings alone exit `0`):
 
@@ -428,7 +547,9 @@ The checks (failures exit `1`, warnings alone exit `0`):
   in `external_repos` (reference projects outside the federation) are counted, not checked. Markdown links are not
   part of the check.
 - **(b) `hub:`.** Every `Satellite Note` in every satellite must name, with `hub: features/<slug>`, a file
-  `<docs_root>/features/<slug>.md` in the hub whose `type` is `Feature Record`.
+  `<docs_root>/features/<slug>.md` in the hub whose `type` is `Feature Record`. A file whose name differs in case is
+  not that file. In a hub that declares 0.3 it is always reported as not existing; in a 0.2 hub the file system
+  decides, and one that ignores case reports it as not a Feature Record.
 - **(c) `repos:` and Satellite Notes agree.** Every repo in a hub Feature Record's `repos:` must be a satellite holding
   at least one Satellite Note whose `hub:` names that record, and the record of every Satellite Note (when it exists)
   must list the note's repo in `repos:`.
@@ -509,8 +630,9 @@ change how git reads paths (`GIT_LITERAL_PATHSPECS`, `GIT_GLOB_PATHSPECS`, `GIT_
 
 - Semver. From **1.0.0 final**, within a major: for the same repository content, `okf.yaml`, command-line flags,
   git state and clock (`stale_after`), the findings, exit codes and generated indexes stay identical. New
-  behaviour arrives only behind new optional keys; bug fixes are listed in `CHANGELOG.md`. Pre-releases are
-  exempt.
+  behaviour arrives only behind new optional keys and newly supported OKF versions; bug fixes are listed in
+  `CHANGELOG.md`. Pre-releases are exempt. The guarantee covers, for every command, bundles that declare a version the
+  release supports ([OKF versions](#okf-versions)).
 - For message text, "identical" covers what the tool writes itself: every finding, the console lines (summary
   lines, the `OKF …` info and warning lines, the `found N problem(s)` blocks), the `okf.yaml` and command-line
   error messages (`okf <command>: …`, `okf: …`), the `::warning` / `::error` annotations with their titles, and
@@ -521,8 +643,8 @@ change how git reads paths (`GIT_LITERAL_PATHSPECS`, `GIT_GLOB_PATHSPECS`, `GIT_
     <dir>:`) and operating-system messages (what follows `cannot prepare git <command>:`, a file that cannot be read
     or written, a program that cannot be started). They can change with a dependency, git or Java version;
   - lists of allowed values inside a message (the `okf.yaml` keys, `index_language`, `adr_readme_link`, the
-    `adr_status` values, the commands): a minor version may add an entry, and the message then names it. The
-    built-in document types do not change within a major version;
+    `adr_status` values, the `okf_version` values, the commands): a minor version may add an entry, and the message
+    then names it. The built-in document types do not change within a major version;
   - the usage text printed by `--help` and after a usage error.
 - `okf init` and `okf wrapper`: their options, exit codes and console lines, which files they create for a given
   command line and repository state, and that they never change a file they did not generate, are covered. A bundle
@@ -546,8 +668,9 @@ change how git reads paths (`GIT_LITERAL_PATHSPECS`, `GIT_GLOB_PATHSPECS`, `GIT_
   base/strictness table are covered for a given commit; they are referenced by commit, and a later commit may add
   inputs.
 - Input that a version rejects may be valid in a later minor version: a new optional key or a new allowed value
-  turns the former `okf.yaml` error (exit `2`) or finding into accepted input. The other direction is covered by
-  the first rule: input that is valid stays valid, with the same output.
+  turns the former `okf.yaml` error (exit `2`) into accepted input, and a later minor version may accept input that an
+  earlier one reported as a problem. It never reports a problem or a warning for input that an earlier one accepted
+  without one.
 - The file name `okf.yaml` and the keys `repo`, `hub_repo`, `satellites` never change (tooling built around
   `okf.yaml` may rely on them).
 - Federation rule: a repo checked by a hub's `okf xcheck` may use a new key only once the hub's tool version

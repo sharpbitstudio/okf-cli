@@ -309,7 +309,7 @@ class OkfVersionBundleTest {
         assertEquals(1, v02.refsChecked)
         assertEquals(
             listOf(
-                "index.md: okf_version must be the string \"0.2\" (quoted), got '0.3'",
+                "index.md: okf_version must be the string \"0.2\" or \"0.3\" (quoted), got '0.3'",
                 "index.md: bundle-root index.md frontmatter may only hold okf_version, found also: [description, license, title]",
                 "reports/berth-usage.md: verified[0].at '2026-09-21' must be an ISO-8601 datetime with offset or Z " +
                     "(e.g. 2026-09-25T00:00:00Z); a date alone is not accepted",

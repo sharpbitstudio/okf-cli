@@ -6,7 +6,7 @@ import java.io.File
  * One repository of the federation (the hub or a satellite) as `okf xcheck` reads it: its work tree and `okf.yaml`.
  * Everything comes from the checkout; nothing is fetched.
  */
-class FederatedRepo(val dir: File, val config: OkfConfig, val version: OkfVersion = OkfVersion.V0_2) {
+class FederatedRepo(val dir: File, val config: OkfConfig, val version: OkfVersion = OkfBundle.version(config.bundleDir(dir))) {
     val name: String get() = config.repo
     val bundle: File = config.bundleDir(dir)
 

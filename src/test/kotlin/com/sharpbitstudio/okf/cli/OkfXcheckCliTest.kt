@@ -389,6 +389,39 @@ class OkfXcheckCliTest {
     }
 
     @Test
+    fun `each repository is read by the version its bundle declares`() {
+        write(hub, "docs/features/guide.md", "---\ntype: yes\n---\n# G\n")
+        write(hub, "docs/features/Upper.md", "---\ntype: Guide\n---\n# U\n")
+        write(hub, "docs/.drafts/x.md", "---\ntype: Guide\n---\n`sat-a/gone.kt`\n")
+        write(satA, "docs/LINKS.md", "---\ntype: Guide\n---\n[`hub/gone/x.kt`][a]\n\n[a]: OTHER.md\n")
+        write(satA, "docs/OTHER.md", note(hub = "features/guide"))
+        write(satA, "docs/UPPER.md", note(hub = "features/upper"))
+        write(satA, "docs/.drafts/NOTE.md", note(hub = "features/draft"))
+        val hubIndex = hub.resolve("docs/index.md").readText()
+        fun problems(hubVersion: String, satAVersion: String): List<String> {
+            write(hub, "docs/index.md", hubIndex.replace("\"0.2\"", "\"$hubVersion\""))
+            write(satA, "docs/index.md", "---\nokf_version: \"$satAVersion\"\n---\n# A\n")
+            return xcheck().err.lines().filter { it.startsWith("  - ") }.map { it.removePrefix("  - ").substringBefore(" — fix the path") }
+        }
+        fun upper(resolved: Boolean) = "sat-a/docs/UPPER.md:3: hub 'features/upper' " +
+            if (resolved) {
+                "resolves to hub/docs/features/upper.md, which is not a Feature Record (type 'Guide')"
+            } else {
+                "does not resolve: hub/docs/features/upper.md does not exist"
+            }
+        val ignoresCase = hub.resolve("docs/features/upper.md").isFile
+        val hubDraft = "hub/docs/.drafts/x.md:4: `sat-a/gone.kt`: file not found in sat-a"
+        val satADraft = "sat-a/docs/.drafts/NOTE.md:3: hub 'features/draft' does not resolve: hub/docs/features/draft.md does not exist"
+        val satALink = "sat-a/docs/LINKS.md:4: `hub/gone/x.kt`: file not found in hub"
+        fun guide(type: String) =
+            "sat-a/docs/OTHER.md:3: hub 'features/guide' resolves to hub/docs/features/guide.md, which is not a Feature Record (type '$type')"
+        assertEquals(listOf(hubDraft, satALink, satADraft, guide("true"), upper(ignoresCase)), problems("0.2", "0.2"))
+        assertEquals(listOf(satALink, satADraft, guide("yes"), upper(false)), problems("0.3", "0.2"))
+        assertEquals(listOf(hubDraft, guide("true"), upper(ignoresCase)), problems("0.2", "0.3"))
+        assertEquals(listOf(guide("yes"), upper(false)), problems("0.3", "0.3"))
+    }
+
+    @Test
     fun `drift silently skips a linked pair whose note or record was never committed`() {
         // A note committed 30 days in, its record only in the hub's work tree: no record time, no warning.
         write(hub, "docs/features/fresh.md", record(repos = "[sat-a]"))

@@ -212,7 +212,7 @@ class OkfCheckerTest {
     fun `missing bundle-root index md is reported`() {
         bundle("guide.md" to "---\ntype: Guide\n---\n")
         root.resolve("index.md").delete()
-        assertProblem(problems(), "index.md (bundle root) is missing — required, must carry okf_version \"0.2\"")
+        assertProblem(problems(), "index.md (bundle root) is missing — required, must carry okf_version \"0.2\" or \"0.3\"")
     }
 
     @Test

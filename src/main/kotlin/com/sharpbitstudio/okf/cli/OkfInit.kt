@@ -2,12 +2,14 @@ package com.sharpbitstudio.okf.cli
 
 import com.sharpbitstudio.okf.Frontmatter
 import com.sharpbitstudio.okf.IndexLanguage
+import com.sharpbitstudio.okf.OkfBundle
 import com.sharpbitstudio.okf.OkfChecker
 import com.sharpbitstudio.okf.OkfConfig
 import com.sharpbitstudio.okf.OkfConfigException
 import com.sharpbitstudio.okf.OkfException
 import com.sharpbitstudio.okf.OkfFrontmatter
 import com.sharpbitstudio.okf.OkfIndexRenderer
+import com.sharpbitstudio.okf.OkfVersion
 import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
 import org.yaml.snakeyaml.constructor.SafeConstructor
@@ -190,7 +192,13 @@ internal class OkfInit(private val out: PrintStream, private val err: PrintStrea
             } else {
                 val rootIndex = bundle.resolve(ROOT_INDEX_NAME)
                 if (rootIndex.isFile) {
-                    OkfChecker.checkRootIndex(frontmatter(repo, rootIndex)).firstOrNull()?.let {
+                    val version = OkfBundle.version(bundle)
+                    val problems = if (ROOT_INDEX_NAME in OkfBundle.linkedIndexes(bundle, version)) {
+                        listOf(OkfBundle.linkedIndexProblem(ROOT_INDEX_NAME))
+                    } else {
+                        OkfChecker.checkRootIndex(frontmatter(repo, rootIndex, version), version)
+                    }
+                    problems.firstOrNull()?.let {
                         add("$docsRoot/$ROOT_INDEX_NAME exists but is not a bundle root: $it")
                     }
                 }
@@ -229,9 +237,9 @@ internal class OkfInit(private val out: PrintStream, private val err: PrintStrea
     }
 
     /** The frontmatter of [file]; a file that cannot be read is an [OkfException] naming its repo-relative path. */
-    private fun frontmatter(repo: File, file: File): Frontmatter =
+    private fun frontmatter(repo: File, file: File, version: OkfVersion = OkfVersion.V0_2): Frontmatter =
         try {
-            OkfFrontmatter.read(file)
+            OkfFrontmatter.read(file, version)
         } catch (e: IOException) {
             throw OkfException("cannot read ${file.relativeTo(repo).invariantSeparatorsPath}: ${reason(e)}")
         }
@@ -263,7 +271,7 @@ internal class OkfInit(private val out: PrintStream, private val err: PrintStrea
         /** The starter bundle-root `index.md`. */
         const val ROOT_INDEX =
             "---\n" +
-                "okf_version: \"0.2\"\n" +
+                "okf_version: \"0.3\"\n" +
                 "---\n" +
                 "# Documentation\n" +
                 "\n" +
