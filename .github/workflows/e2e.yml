@@ -54,10 +54,11 @@ jobs:
           # Nothing in this job talks to the remote after the checkout.
           persist-credentials: false
 
-      - name: Set up JDK 25 (Temurin)
+      - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          # Temporary: api.adoptium.net is offline, and the macOS runners download the JDK through it.
+          distribution: ${{ runner.os == 'macOS' && 'microsoft' || 'temurin' }}
           java-version: 25
 
       - name: Set up Gradle
@@ -178,10 +179,11 @@ jobs:
           echo "major version: ${major:-unknown}"
           test -n "$major" && test "$major" -ge 17
 
-      - name: Set up JDK 25 (Temurin)
+      - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          # Temporary: api.adoptium.net is offline, and the macOS runners download the JDK through it.
+          distribution: ${{ runner.os == 'macOS' && 'microsoft' || 'temurin' }}
           java-version: 25
 
       - name: Set up Gradle
