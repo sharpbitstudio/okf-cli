@@ -131,6 +131,7 @@ class OkfVersionRulesTest {
             "./ADR-002-b.md#x", "./ADR-002-b.md?x", "./ADR-002-b%ZZ.md", "//adr/ADR-002-b.md", "%2F%2Fadr/ADR-002-b.md", "/%2Fadr/ADR-002-b.md",
             "C:/adr/ADR-002-b.md", "/C:/../adr/ADR-002-b.md", "..%5Cadr/ADR-002-b.md", "./ADR-002-b%00.md", "/../adr/ADR-002-b.md", "../../adr/ADR-002-b.md",
             "https:/../ADR-002-b.md", "./ADR-002-b.md/", ".//ADR-002-b.md", "/adr%2FADR-002-b.md",
+            "/adr/ADR-002-b.md/.", "./ADR-002-b.md/%2E", "./ADR-002-b.md/x/..",
         )
         for (value in notPaths) assertEquals(listOf(notAdr(value)), supersededAdr("\"$value\"", OkfVersion.V0_3), value)
     }
@@ -155,11 +156,11 @@ class OkfVersionRulesTest {
             "https:///new", "http:new", "https://exa mple.com/", "https://", "#new", "../guide.md#new", "../guide.md?new", "../c#.md",
             "../guide%ZZ.md", "../guide.md%", "..%5Cguide.md", "//guide.md", "%2F%2Fguide.md", "../guide%00.md", "../guide%0A.md",
             "C:/guide.md", "/C:/../guide.md", "c%3A/guide.md", "../../guide.md", "/../guide.md", "/", "../guide.md/", "..//guide.md", "../guide.md%2F",
-            "ftp://example.com/new", "..%2fguide.md",
+            "ftp://example.com/new", "..%2fguide.md", "../guide.md/.", "/guide.md/%2e", "../guide.md/x/..", ".", "..",
         )
         val itself = listOf("a.md", "/plans/a.md", "../plans/a.md")
         val notDocuments = listOf(
-            "../Guide.md", "../missing.md", "..", "../untyped.md", "../number.md", "../blank.md", "../bare.md", "index.md", "../log.md",
+            "../Guide.md", "../missing.md", "../untyped.md", "../number.md", "../blank.md", "../bare.md", "index.md", "../log.md",
         )
         val expected = valid.map { it to null as String? } +
             notPaths.map {

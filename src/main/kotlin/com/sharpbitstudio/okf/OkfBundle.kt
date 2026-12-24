@@ -64,7 +64,8 @@ internal object OkfBundle {
         val decoded = OkfRefChecker.percentDecode(target) ?: return null
         if ('\\' in decoded || decoded.any(Char::isISOControl)) return null
         val path = decoded.removePrefix("/")
-        if (OkfCodePaths.WINDOWS_DRIVE.containsMatchIn(path) || path.split('/').any(String::isEmpty)) return null
+        val segments = path.split('/')
+        if (OkfCodePaths.WINDOWS_DRIVE.containsMatchIn(path) || segments.any(String::isEmpty) || segments.last() in setOf(".", "..")) return null
         return OkfRefChecker.normalize(if (decoded.startsWith('/')) path else "${from.substringBeforeLast('/', "")}/$path")
     }
 }
