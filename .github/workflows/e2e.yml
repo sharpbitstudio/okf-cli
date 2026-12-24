@@ -564,6 +564,10 @@ jobs:
           hub="$RUNNER_TEMP/xcheck-hub"
           printf '%s\n' 'version=1.0.2' 'sha256=7ece06d1ad23136fcf6d92e6a60716450847f225b5679bfa597047f6de748069' \
             > "$hub/okf-wrapper.properties"
+          # `okf init` of this commit declares OKF 0.3, which 1.0.2 does not support.
+          sed 's/^okf_version: "0\.3"$/okf_version: "0.2"/' "$hub/docs/index.md" > "$RUNNER_TEMP/hub-index.md"
+          mv "$RUNNER_TEMP/hub-index.md" "$hub/docs/index.md"
+          grep -q '^okf_version: "0\.2"$' "$hub/docs/index.md"
           git -C "$hub" add -A
           git -C "$hub" -c user.name=e2e -c user.email=e2e@example.invalid -c commit.gpgsign=false \
             commit -q -m 'Pin 1.0.2'

@@ -86,8 +86,9 @@ It has two jobs:
 - **`build`**:
   - builds and runs the tests;
   - smoke-tests the `all` jar on JDK 25;
-  - smoke-tests it again on a real Java 17 runtime against a small fixture repo with one ADR (`index`, which
-    writes the ADR index, then a strict `check`), so a Java 18+ API that slips into the code fails here.
+  - smoke-tests it again on a real Java 17 runtime against two small fixture repos, a bundle that declares OKF 0.2 and
+    one that declares 0.3 and holds what only 0.3 accepts (`index`, which writes the ADR index, then a strict
+    `check`), so a Java 18+ API that slips into the code fails here.
 - **`okf`** checks this repo's own `docs/` bundle (see [Own docs bundle](#own-docs-bundle)) with all strict flags
   of `check`. The impact check compares against the merge-base with a base ref:
   - on a push to `main`, the commit `main` moved from (for a newly created ref there is none, and the impact
@@ -151,7 +152,8 @@ this repo and its own concurrency group. Its jobs are not required checks:
   (`token: ''`) into an empty workspace, which shows that the clone settings (credential helpers off, no prompts)
   do not get in the way of a public clone; `okf xcheck` then stops with a setup error (`exit-code` `2`), since the
   hub's satellites are missing there. A further run repairs the satellite and pins the hub to the published
-  `1.0.2` with no cached jar, so the action downloads the release: it passes (`exit-code` `0`, no report) and
+  `1.0.2` with no cached jar (the hub, which `okf init` wrote as a 0.3 bundle, then declares OKF 0.2, the only version
+  that release supports), so the action downloads the release: it passes (`exit-code` `0`, no report) and
   leaves the jar in the cache with the release's SHA-256. The last run repeats that, with the cached jar removed,
   through the xcheck action as a consumer references it, `uses: sharpbitstudio/okf-cli/xcheck@<commit>` with the
   commit `1.0.2` was built from (moved like the Action's consumer step above).
@@ -185,7 +187,7 @@ The workflow has read-only permissions, except for its second job:
    `CHANGELOG.md` has a section `## <version> — <date>`: a typo guard, since a mistyped version would use up a
    tag name for good. On JDK 25 it runs `./gradlew build -Pversion=<version>`. It then checks that `version`
    prints exactly `okf-cli <version>`, checks this repo's own docs bundle with the strict flags, and smoke-tests
-   the `all` jar on Java 17 against a fixture repo, as in CI. It writes the SHA-256 of the jar to
+   the `all` jar on Java 17 against the two fixture repos, as in CI. It writes the SHA-256 of the jar to
    `okf-cli-<version>-all.jar.sha256` (`sha256sum` format: `<hex>  <file name>`), adds the version and the hash to
    the run summary, passes the hash on as a job output, and uploads the jar and the checksum as a workflow
    artifact.
@@ -269,10 +271,10 @@ the change is acknowledged with a commit trailer naming it: `Docs-Impact: refere
 `Docs-Impact: build-release — <reason>` for a change to the build, the workflows, the Dependabot configuration,
 the licence files or `.gitattributes`.
 
-[authoring.md](authoring.md) also covers the eight Kotlin files listed in its `code_paths`, which implement
-frontmatter parsing, `code_paths` globs, code references and `Docs-Impact:` trailers, so a change to one of them
-impacts both documents: each must be updated or acknowledged, in that commit or a commit that descends from it,
-in any mix; one trailer can name both (`Docs-Impact: reference, authoring — <reason>`).
+[authoring.md](authoring.md) also covers the ten Kotlin files listed in its `code_paths`, which implement what
+belongs to a bundle, frontmatter parsing, `code_paths` globs, code references and `Docs-Impact:` trailers, so a
+change to one of them impacts both documents: each must be updated or acknowledged, in that commit or a commit that
+descends from it, in any mix; one trailer can name both (`Docs-Impact: reference, authoring — <reason>`).
 
 ## Dependency updates
 
