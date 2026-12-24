@@ -115,7 +115,7 @@ object OkfIndexRenderer {
                     val section = ADR_SECTIONS[adrStatus]
                         ?: throw OkfException("$ADR_DIR/${file.name}: unknown or missing adr_status '$adrStatus'")
                     // `amended` is ascending (okf check enforces it); the index shows the latest amendment.
-                    val amendedSuffix = (fm.data["amended"] as? List<*>)?.mapNotNull { it?.toString() }?.maxOrNull()
+                    val amendedSuffix = (fm.data["amended"] as? List<*>)?.mapNotNull { it?.toString()?.trim() }?.maxOrNull()
                         ?.let(texts.amended).orEmpty()
                     var line = entry(
                         "ADR-$number — ${fm.string("title") ?: file.nameWithoutExtension}",
