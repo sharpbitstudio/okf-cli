@@ -6,9 +6,9 @@
   rules of that version. Among them: the root `index.md` may hold a title, a description and other keys; timestamps may
   be a date alone; frontmatter is read as YAML 1.2; dot names and symbolic links are not part of the bundle;
   `superseded_by` is checked on every document; `log.md`, links that start with `/` and reference definitions are
-  checked. `docs/reference.md`, "OKF versions", lists every difference. A bundle that declares 0.2 keeps its findings,
-  exit codes and generated indexes. Only the three messages about a root `index.md` that is missing, has no frontmatter
-  or declares no supported version are different: they name both versions.
+  checked. `docs/reference.md`, "OKF versions", lists every difference. The rules for a bundle that declares 0.2 do not
+  change. Only the three messages about a root `index.md` that is missing, has no frontmatter or declares no supported
+  version are different: they name both versions.
 
   To move a bundle: `./okfw --update 1.1.0`, set `okf_version: "0.3"`, run the index command, then `okf check` with the
   strict flags. In a federation, update the hub first. A bundle that is clean under 0.2 can get findings or other
@@ -27,6 +27,10 @@
 - `okf init` writes a bundle-root `index.md` that declares OKF 0.3, also with `--adopt` when the docs root has none:
   `okf check` then judges the existing documents by the 0.3 rules. With `--adopt`, an existing root `index.md` is judged
   by the version it declares; one that declares 0.3 and is a symbolic link is a conflict.
+- Fix: in a bundle of either OKF version, the generated ADR index shows the latest `amended` date also when an entry of
+  the list has blanks or a line break around it, such as `" 2026-08-10"` or a block scalar. `okf check` accepted such an
+  entry, but the index could show an older date, the date with its blanks, or a line broken in two. Where the fix
+  changes the index, `okf check` reports `adr/index.md` as out of date until the index command has run once.
 - Kotlin API: the new enum `OkfVersion`, and a parameter `version` in several signatures.
   - The last parameter, with the default `V0_2`: `OkfFrontmatter.read` and `parse`, `Frontmatter.Present.tags` (its only
     one), `OkfIndexRenderer.renderAdrIndex`, `renderFeaturesIndex` and `replaceReposBlock`, `OkfImpact.evaluate`.
@@ -35,15 +39,16 @@
   - The last parameter, by default the version the bundle declares: `OkfChecker.check` and the constructor of
     `FederatedRepo`, whose property `version` gives it.
   - The constructor of `OkfRefChecker` takes it, with the default `V0_2`, as the fifth parameter, before `ignored`: a
-    call that passes `ignored` by position inside the parentheses has to name it, a trailing lambda works as before.
+    call that passes `ignored` by position inside the parentheses has to name it or pass `version` before it, a trailing
+    lambda works as before.
     `OkfChecker.check` throws an `IllegalArgumentException` when `refs` has another version than the bundle is checked
     by, so a caller that checks a 0.3 bundle passes the version to `OkfRefChecker` too.
 
   Code compiled against an earlier version has to be compiled again.
 - The `all` jar bundles the Kotlin Standard Library 2.5.0 instead of 2.4.21, and okf-cli's classes are compiled
   with Kotlin 2.5.0, still for Java 17. For the new compiler one line of okf-cli's source code changes, without a
-  change in behaviour (a result that was ignored silently is now discarded explicitly), and the commands give the
-  same findings, exit codes and generated indexes as before. The bundled components and their licences are the
+  change in behaviour (a result that was ignored silently is now discarded explicitly), and the new compiler and
+  library change no findings, exit codes or generated indexes. The bundled components and their licences are the
   same as before. Kotlin API: the classes carry Kotlin 2.5 metadata, so code compiled against the jar needs Kotlin
   2.4.0 or later instead of 2.3.0, and they call a standard library function that is new in 2.5.0, so loaded
   without the bundled standard library they need version 2.5.0 or later of it.

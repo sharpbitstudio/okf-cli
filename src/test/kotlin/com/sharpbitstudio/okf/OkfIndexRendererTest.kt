@@ -106,6 +106,35 @@ class OkfIndexRendererTest {
     }
 
     @Test
+    fun `ADR index shows the latest amended date without the blanks and line breaks around it`() {
+        val config = TestConfigs.SR.copy(indexLanguage = IndexLanguage.EN)
+        val lists = listOf(
+            "[2026-07-05, \" 2026-08-10\"]",
+            "[2026-07-05, \"2026-08-10 \"]",
+            "[2026-07-05, \"\\t2026-08-10\"]",
+            "\n  - 2026-07-05\n  - |\n    2026-08-10",
+        )
+        val adr = dir.resolve(OkfIndexRenderer.ADR_DIR).apply { mkdirs() }
+        for (version in OkfVersion.entries) {
+            dir.resolve("index.md").writeText("---\nokf_version: \"${version.value}\"\n---\n# Docs\n")
+            for (amended in lists) {
+                adr.resolve("ADR-001-cache.md").writeText(
+                    "---\ntype: ADR\ntitle: Cache\ndescription: When caching\ntags: [cache]\nstatus: stable\nadr_status: Accepted\n" +
+                        "amended: $amended\nadr_date: 2026-07-01\n---\n# ADR\n\n**Update 2026-07-05:** a.\n\n**Update 2026-08-10:** b.\n",
+                )
+                val index = OkfIndexRenderer.renderAdrIndex(adr, config.indexCommand, config.indexLanguage, config.adrReadmeLink, version)
+                assertEquals(
+                    listOf("* [ADR-001 — Cache](./ADR-001-cache.md) (amended 2026-08-10) - When caching `tags: cache`"),
+                    index.lines().filter { "ADR-001" in it },
+                    "$version $amended",
+                )
+                adr.resolve("index.md").writeText(index)
+                assertEquals(emptyList<String>(), OkfChecker.check(dir, config, strict = true).problems, "$version $amended")
+            }
+        }
+    }
+
+    @Test
     fun `features index renders records, the title fallback and the unmigrated list (sr text)`() {
         IndexFixture.write(dir)
         assertEquals(IndexFixture.FEATURES_INDEX_SR, OkfIndexRenderer.renderFeaturesIndex(dir.resolve(OkfIndexRenderer.FEATURES_DIR), TestConfigs.INDEX_COMMAND, IndexLanguage.SR))
