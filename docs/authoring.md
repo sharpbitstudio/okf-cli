@@ -3,14 +3,16 @@ type: Guide
 title: "Writing documents for the okf checks"
 description: "How to write documents that okf check and okf impact accept: the frontmatter, code_paths and its glob syntax, code references in the body and how to opt a line out, Docs-Impact commit trailers (grammar, document IDs, which commits a trailer covers), and the steps for a first document and for ADRs. Read it before writing or changing a document, or when okf check or okf impact reports a finding about one."
 tags: [authoring, frontmatter, code-paths, globs, code-references, docs-impact, adr]
-code_paths: ["src/main/kotlin/com/sharpbitstudio/okf/OkfCodePaths.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfFrontmatter.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfGit.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfGlob.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfImpact.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfMarkdown.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfRefChecker.kt", "src/main/kotlin/com/sharpbitstudio/okf/RepoIndex.kt"]
+code_paths: ["src/main/kotlin/com/sharpbitstudio/okf/OkfBundle.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfCodePaths.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfCoreSchema.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfFrontmatter.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfGit.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfGlob.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfImpact.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfMarkdown.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfRefChecker.kt", "src/main/kotlin/com/sharpbitstudio/okf/RepoIndex.kt"]
 ---
 # Writing documents for the okf checks
 
 This page is about writing the documents of a bundle that okf-cli checks: what `okf check` and `okf impact` accept,
 and how to keep a document in step with the code it describes. It states what okf-cli 1.x checks; where it
-simplifies, it says so or links the details. The commands, their options and exit codes, `okf.yaml`, the rules for
-ADRs, Feature Records and Satellite Notes, and every console line are in [reference.md](reference.md).
+simplifies, it says so or links the details. It is written for bundles that declare `okf_version: "0.3"` and names what
+differs in a 0.2 bundle; all differences are in [reference.md](reference.md#okf-versions). The commands, their options
+and exit codes, `okf.yaml`, the rules for ADRs, Feature Records and Satellite Notes, and every console line are in
+[reference.md](reference.md).
 
 `<docs_root>` stands for the bundle directory (`docs_root` in `okf.yaml`, default `docs`). Commands are written as
 `./okfw <command>`, the launcher that `okf init` and `okf wrapper` write; without it, run the jar with `java -jar`
@@ -78,6 +80,9 @@ A document starts with a YAML frontmatter block:
   byte order mark is ignored, and CRLF line ends are read as LF.
 - The content must be a YAML mapping without repeated keys; an empty block counts as an empty mapping. Date-like
   values stay the text as written: `adr_date: 2026-03-02` is the string `2026-03-02`, not a date.
+- An unquoted `true` or `false` is a boolean and an unquoted number (`2024`, `1.10`) a number, not text; quote it where
+  text is meant, such as a tag. In a 0.2 bundle, quote `yes`, `no`, `on` and `off` too, which are booleans there
+  ([reference.md](reference.md#values)).
 - A `---` that is the first non-blank line but has blank lines above it is an error: frontmatter must start on
   line 1. A file whose first non-blank line is anything else has no frontmatter.
 
@@ -86,17 +91,24 @@ with it, each one is a problem. Invalid frontmatter (never closed, not parseable
 always a problem. The body of either is not checked for code references; the body of a document with valid
 frontmatter is, even when one of its fields breaks a rule.
 
-- `index.md` is reserved: the one at the bundle root carries only `okf_version: "0.2"`, quoted (YAML reads an
-  unquoted `0.2` as a number), and an `index.md` in a subdirectory carries no frontmatter. Files named `index.md`
-  or `log.md` are not documents: their bodies are not checked, and `okf impact` ignores them. <!-- okf: ignore-refs -->
-- `type` is required. The field rules that come from the OKF spec (`type`, `status`, the `generated` and `verified`
-  stamps, `stale_after`) and the stricter ones of okf-cli (the type taxonomy, which `extra_types` extends) are
-  summarised in the [README](../README.md#okf-version); the rules for ADRs, Feature Records and Satellite Notes are
+- `index.md` is reserved: the one at the bundle root carries `okf_version: "0.3"`, quoted (YAML reads an unquoted `0.3`
+  as a number), and may carry other keys, such as `title` and `description` (not in a 0.2 bundle); an `index.md` in a
+  subdirectory carries no frontmatter.
+- A log file, `<directory>/log.md`, is reserved too: a list of changes under date headings, `## YYYY-MM-DD`, newest
+  first, without frontmatter ([the rules](reference.md#log-files); not checked in a 0.2 bundle).
+- Files with these two names are not documents: references in their bodies are not checked, and `okf impact` ignores
+  them. In a 0.3 bundle, files and directories whose names start with `.` and symbolic links are ignored as well
+  ([reference.md](reference.md#what-belongs-to-the-bundle)).
+- `type` is required and comes from a taxonomy that `extra_types` extends. The rules for `type`, `status`, the
+  `generated` and `verified` stamps and `stale_after`, and where they are stricter than the OKF spec, are summarised in
+  the [README](../README.md#okf-version); the rules for ADRs, Feature Records and Satellite Notes are
   in [reference.md](reference.md#bundle-rules).
-- `title`, `description` and `tags` are required on ADRs (`tags` as a non-empty YAML list of non-blank strings) and
-  optional elsewhere. Give every document all three: the generated ADR and Feature Record indexes show `description`
-  and `tags` after each entry, and a `description` that says what the document covers and when to read it tells a
-  reader whether to open it.
+- `tags` is a YAML list of strings; one string is read as one tag and not split at commas (a 0.2 bundle splits it in the
+  indexes).
+- `title`, `description` and `tags` are required on ADRs (`tags` with at least one tag; as one string it must not hold
+  a comma, and in a 0.2 bundle it must be a list) and optional elsewhere. Give every document all three: the
+  generated ADR and Feature Record indexes show `description` and `tags` after each entry, and a `description` that
+  says what the document covers and when to read it tells a reader whether to open it.
 
 ## `code_paths`
 
@@ -152,7 +164,7 @@ code_paths: []                                                # covers no code: 
 ## Code references
 
 `okf check` checks two kinds of reference in the body of every document with valid frontmatter: inline code spans
-whose whole content is a path, and relative Markdown links. The frontmatter, fenced code blocks and opted-out lines
+whose whole content is a path, and Markdown links to files. The frontmatter, fenced code blocks and opted-out lines
 ([Opting out](#opting-out)) are not scanned. A fenced block is opened by three or more backticks or tildes, indented
 by at most three spaces, also inside a block quote; a fence that is never closed runs to the end of the document, or
 of its block quote.
@@ -192,8 +204,9 @@ Not references:
 - a span that contains `...`, `…`, `<`, `>`, `*`, `$` or a space (apart from the line list above): it is a
   placeholder or a pattern, such as `<name>.java` or `src/**`;
 - a span that has none of the forms above, such as `okfw`, `LICENSE` or `notes.txt`;
-- a code span anywhere in the text of an inline link or image: the link target is the reference. (A code span in
-  the text of a reference-style link is checked like any other.)
+- a code span anywhere in the text of a link or image: the link target is the reference. For a reference-style link
+  (`[text][label]`, `[label][]` or `[label]`) this holds when the document defines the label ([Links](#links)); in a
+  0.2 bundle, and with an undefined label, a code span there is checked like any other.
 
 A code-span path resolves as follows; the first match wins:
 
@@ -238,19 +251,33 @@ Inline links and images (`[text](target)`, `![alt](target)`) on one line, outsid
 inside the link text and with no title or one in single or double quotes, are checked. The target is written in
 `<…>`, where it may contain spaces, or bare: without spaces or tabs, of any length (an inline `data:` image, for
 example), with parentheses only in balanced pairs, at most three deep (`a(b(c(d)))`). Other forms, such as a title
-in parentheses or a bare target with deeper parentheses or an unclosed `(`, are not recognised and so not checked:
+in parentheses or a bare target with deeper parentheses or an unclosed `(`, are not recognised and so not checked.
+Reference definitions are checked as well (below). For every target:
 
-- The part of the target before `#` or `?` is taken. A target that is then empty (a link to an anchor), starts with
-  `/` or has a scheme (`https:`, `mailto:`) is skipped. Percent escapes such as `%20` are decoded.
-- The target resolves against the document's directory only, as a rendered page resolves it. A target that leaves the
-  repository is not checked. Otherwise it must be an existing file or directory, of any kind; the repository root
+- The part of the target before `#` or `?` is taken. A target that is then empty (a link to an anchor) or has a scheme
+  (`https:`, `mailto:`) is skipped. Percent escapes such as `%20` are decoded.
+- A target that starts with `/` resolves from the bundle root: `/billing.md` is `<docs_root>/billing.md`, which has
+  to exist like any other target; `/` itself always does. One that climbs above the bundle root, and `//host/…`, are
+  skipped. In a 0.2 bundle every target that starts with `/` is skipped. GitHub resolves such a link from the
+  repository root, so a relative link is the one that works in both places.
+- Any other target resolves against the document's directory only, as a rendered page resolves it. A target that leaves
+  the repository is not checked. Otherwise it must be an existing file or directory, of any kind; the repository root
   itself (for example `..` from a docs root `docs`) is one. A missing target is a finding unless Git's ignore rules
   exclude it; a missing target inside a submodule or below a symbolic link follows step 7 of the code-span rules. A
   missing target that git refuses for another reason (pathspec magic git does not support here, `../:!x`; on Windows a
   drive path `../C:/x` or a path with `\` that climbs out), and one whose resolved path still contains a decoded NUL
   (`%00`), is always a finding. When a reported target is right (a file inside a submodule, for example, which is not
   among the files git knows), opt the line out ([Opting out](#opting-out)).
-- Anchors are not checked. Reference-style links and autolinks are not recognised, so they are not checked either.
+- Anchors are not checked. Autolinks are not recognised, so they are not checked either.
+
+A reference definition, `[label]: target` with an optional title in double quotes, single quotes or parentheses, is
+checked once, on its own line, however many links use the label; in a 0.2 bundle it is not recognised. The whole
+definition stands on one line, indented by at most three spaces, also inside a block quote. The label is not blank,
+holds no brackets and does not start with `^` (`[^label]:` is a footnote). A definition is recognised only where a new
+block can start: at the top of the body or of a block quote, or after a blank line, a heading, a fenced block, a rule
+(`---`), an HTML comment or another definition. Directly after a line of text it is part of the paragraph, and directly
+after a list marker (`- [label]: target`) it is not recognised. A code span in the label or the title is not a
+reference.
 
 ### Findings
 
@@ -265,6 +292,10 @@ A line that contains `<!-- okf: ignore-refs -->` is not checked. Everything from
 included; without the end marker, up to the end of the document. Blocks do not nest, and a line with both markers
 starts a block and leaves it open, so write each marker on a line of its own. A marker inside a code span or a
 fenced block is not a marker, which is how this page can show them.
+
+To opt out a reference definition, put it in a block between the start and end markers, each on a line of its own: a
+marker on the line of the definition would break the definition, since nothing but a title may follow the target. The
+target is then not checked, but the label stays defined for the links that use it, inside and outside the block.
 
 Write examples in fenced blocks, or with placeholders such as `<name>` or `...`, which are never references. Keep
 the markers for real paths that cannot resolve in this repository, such as a path in another repository that is not
@@ -407,6 +438,7 @@ index shows the latest `amended` date, and commit the index with the ADR. A chan
 part of the original decision and needs neither.
 
 **Superseding an ADR.** Write the new ADR. In the old one, set `adr_status: Superseded`, `status: deprecated` and
-`superseded_by: ./ADR-NNN-<slug>.md`, the new file relative to the old one. Run the index command, which lists the old
-ADR under `Superseded / Deprecated` with a link to the new one, and commit both ADRs and the index. From then on
-`okf impact` skips the old ADR, since its `status` is `deprecated`.
+`superseded_by: ./ADR-NNN-<slug>.md`, the new file relative to the old one; `/adr/ADR-NNN-<slug>.md`, from the bundle
+root, is accepted too, but not in a 0.2 bundle ([reference.md](reference.md#superseded_by)). Run the index command,
+which lists the old ADR under `Superseded / Deprecated` with a link to the new one, and commit both ADRs and the index.
+From then on `okf impact` skips the old ADR, since its `status` is `deprecated`.

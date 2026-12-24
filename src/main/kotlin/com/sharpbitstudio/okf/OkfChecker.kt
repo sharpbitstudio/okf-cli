@@ -63,7 +63,7 @@ object OkfChecker {
     internal const val SATELLITE_NOTE = "Satellite Note"
 
     /** Problem for a missing bundle-root index.md (also `okf index` in the hub, which writes its "Repos" section). */
-    const val MISSING_ROOT_INDEX = "index.md (bundle root) is missing — required, must carry okf_version \"0.2\""
+    const val MISSING_ROOT_INDEX = "index.md (bundle root) is missing — required, must carry okf_version \"0.2\" or \"0.3\""
 
     /** Satellite Note → its hub Feature Record, in the `Docs-Impact:` ID form (`features/<slug>`). */
     internal const val HUB_KEY = "hub"
@@ -116,8 +116,11 @@ object OkfChecker {
         refs: OkfRefChecker? = null,
         refsStrict: Boolean = false,
         codePathsRequired: Boolean = false,
-        version: OkfVersion = OkfVersion.V0_2,
+        version: OkfVersion = OkfBundle.version(root),
     ): OkfCheckResult {
+        require(refs == null || refs.version == version) {
+            "refs reads references by OKF ${refs?.version?.value}, the bundle is checked by OKF ${version.value}"
+        }
         val problems = mutableListOf<String>()
         val warnings = mutableListOf<String>()
         val unmigrated = mutableListOf<String>()
@@ -206,11 +209,12 @@ object OkfChecker {
     /** The problems of a bundle-root index.md with frontmatter [fm]; empty when it is valid (also used by `okf init --adopt`). */
     internal fun checkRootIndex(fm: Frontmatter, version: OkfVersion = OkfVersion.V0_2): List<String> =
         when (fm) {
-            Frontmatter.Absent -> listOf("bundle-root index.md must start with frontmatter `okf_version: \"${version.value}\"`")
+            Frontmatter.Absent ->
+                listOf("bundle-root index.md must start with frontmatter `okf_version: \"0.2\"` or `okf_version: \"0.3\"`")
             is Frontmatter.Invalid -> listOf(fm.reason)
             is Frontmatter.Present -> buildList {
                 if (fm.data["okf_version"] != version.value) {
-                    add("okf_version must be the string \"${version.value}\" (quoted), got '${fm.data["okf_version"]}'")
+                    add("okf_version must be the string \"0.2\" or \"0.3\" (quoted), got '${fm.data["okf_version"]}'")
                 }
                 val extra = if (version < OkfVersion.V0_3) fm.data.keys - "okf_version" else emptySet()
                 if (extra.isNotEmpty()) add("bundle-root index.md frontmatter may only hold okf_version, found also: ${extra.sorted()}")

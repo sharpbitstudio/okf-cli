@@ -28,7 +28,7 @@ internal data class SiblingCheckResult(val findings: List<Pair<SiblingRef, Strin
 
 /**
  * Validates code references in document bodies against the repository ([RepoIndex]): every inline
- * code span that looks like a path and every relative Markdown link must resolve to a file or
+ * code span that looks like a path and every Markdown link to a file must resolve to a file or
  * directory that exists, and a `path:N` / `path:N-M` / `path:N,M` line reference must lie within the file.
  *
  * Only the body after the frontmatter is scanned, with fenced blocks removed
@@ -61,7 +61,7 @@ class OkfRefChecker(
     private val externalRepos: Set<String> = emptySet(),
     /** Extensions (`ref_extensions`, [OkfConfig]) accepted on top of [EXTENSIONS]. */
     refExtensions: List<String> = emptyList(),
-    private val version: OkfVersion = OkfVersion.V0_2,
+    internal val version: OkfVersion = OkfVersion.V0_2,
     /** Returns the subset of the given repo-relative paths that `.gitignore` excludes; called once per [check]. */
     private val ignored: (Collection<String>) -> Set<String> = { emptySet() },
 ) {

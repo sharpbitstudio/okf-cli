@@ -24,8 +24,8 @@ class OkfCheckerMessagesTest {
     @Test
     fun `bundle-root index md missing`() {
         assertEquals(
-            "index.md (bundle root) is missing — required, must carry okf_version \"0.2\"",
-            pick(check().problems, "index.md (bundle root) is missing — required, must carry okf_version \"0.2\""),
+            "index.md (bundle root) is missing — required, must carry okf_version \"0.2\" or \"0.3\"",
+            pick(check().problems, "index.md (bundle root) is missing — required, must carry okf_version \"0.2\" or \"0.3\""),
             "OkfChecker#1",
         )
     }
@@ -55,11 +55,11 @@ class OkfCheckerMessagesTest {
     fun `bundle-root index md frontmatter`() {
         bundle()
         root.resolve("index.md").writeText("# Docs\n")
-        val absent = "index.md: bundle-root index.md must start with frontmatter `okf_version: \"0.2\"`"
+        val absent = "index.md: bundle-root index.md must start with frontmatter `okf_version: \"0.2\"` or `okf_version: \"0.3\"`"
         assertEquals(absent, pick(check().problems, absent), "OkfChecker#9")
 
         root.resolve("index.md").writeText("---\nokf_version: \"0.1\"\n---\n# Docs\n")
-        val version = "index.md: okf_version must be the string \"0.2\" (quoted), got '0.1'"
+        val version = "index.md: okf_version must be the string \"0.2\" or \"0.3\" (quoted), got '0.1'"
         assertEquals(version, pick(check().problems, version), "OkfChecker#10")
 
         root.resolve("index.md").writeText("---\nokf_version: \"0.2\"\ntitle: Docs\nauthor: someone\n---\n# Docs\n")

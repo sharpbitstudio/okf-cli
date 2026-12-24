@@ -1,6 +1,7 @@
 package com.sharpbitstudio.okf
 
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
 
@@ -8,6 +9,20 @@ internal data class BundleFile(val path: String, val file: File)
 
 internal object OkfBundle {
     val HTTP_SCHEME = Regex("^https?:", RegexOption.IGNORE_CASE)
+
+    // `File.isFile` alone accepts `INDEX.md` on Windows and macOS; an unlistable root may still hold the file.
+    fun version(root: File): OkfVersion {
+        if (root.list()?.contains("index.md") == false) return OkfVersion.V0_2
+        val index = root.resolve("index.md").takeIf(File::isFile) ?: return OkfVersion.V0_2
+        val text = try {
+            index.readText(Charsets.UTF_8)
+        } catch (_: IOException) {
+            return OkfVersion.V0_2
+        }
+        // The 0.2 reader too: else a value that only 0.3 rejects would be reported as an unsupported version.
+        val fm = listOf(OkfVersion.V0_3, OkfVersion.V0_2).firstNotNullOfOrNull { OkfFrontmatter.parse(text, it) as? Frontmatter.Present }
+        return if (fm?.data?.get("okf_version") == OkfVersion.V0_3.value) OkfVersion.V0_3 else OkfVersion.V0_2
+    }
 
     fun markdownFiles(root: File, version: OkfVersion = OkfVersion.V0_2): List<BundleFile> =
         root.walkTopDown()

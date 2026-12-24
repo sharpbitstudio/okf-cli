@@ -4,6 +4,7 @@ import com.sharpbitstudio.okf.Frontmatter
 import com.sharpbitstudio.okf.OkfConfig
 import com.sharpbitstudio.okf.OkfFrontmatter
 import com.sharpbitstudio.okf.OkfGit
+import com.sharpbitstudio.okf.symbolicLink
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -53,7 +54,7 @@ class OkfInitTest {
         )
         assertEquals(
             "---\n" +
-                "okf_version: \"0.2\"\n" +
+                "okf_version: \"0.3\"\n" +
                 "---\n" +
                 "# Documentation\n" +
                 "\n" +
@@ -394,13 +395,16 @@ class OkfInitTest {
     fun `conflict - with --adopt, a root index md that is no bundle root`() {
         write("docs/index.md", "# Docs without frontmatter\n")
         assertConflict(
-            listOf("docs/index.md exists but is not a bundle root: bundle-root index.md must start with frontmatter `okf_version: \"0.2\"`"),
+            listOf(
+                "docs/index.md exists but is not a bundle root: " +
+                    "bundle-root index.md must start with frontmatter `okf_version: \"0.2\"` or `okf_version: \"0.3\"`",
+            ),
             "--adopt",
         )
         // Only the first problem is named.
         write("docs/index.md", "---\nokf_version: 0.2\ntitle: x\n---\n# Docs\n")
         assertConflict(
-            listOf("docs/index.md exists but is not a bundle root: okf_version must be the string \"0.2\" (quoted), got '0.2'"),
+            listOf("docs/index.md exists but is not a bundle root: okf_version must be the string \"0.2\" or \"0.3\" (quoted), got '0.2'"),
             "--adopt",
         )
     }
@@ -446,6 +450,46 @@ class OkfInitTest {
             ),
             init("--adopt=true"),
         )
+    }
+
+    @Test
+    fun `adopt - a root index md is read by the version it declares`() {
+        val kept = Run(0, "[created] okf.yaml\n[kept] docs/index.md\nokf init OK: 1 file(s) created.\n", "")
+        write("docs/index.md", "---\nokf_version: \"0.3\"\ntitle: Docs\nlicense: CC0-1.0\n---\n# Docs\n")
+        assertEquals(kept, init("--adopt"))
+        assertStrictCheckPasses()
+
+        reset()
+        write("docs/index.md", "---\nokf_version: \"0.2\"\ntitle: Docs\nlicense: CC0-1.0\n---\n# Docs\n")
+        assertConflict(
+            listOf(
+                "docs/index.md exists but is not a bundle root: " +
+                    "bundle-root index.md frontmatter may only hold okf_version, found also: [license, title]",
+            ),
+            "--adopt",
+        )
+
+        write("docs/index.md", "---\nokf_version: \"0.3\"\nx: !!bool yes\n---\n# Docs\n")
+        assertConflict(
+            listOf(
+                "docs/index.md exists but is not a bundle root: " +
+                    "frontmatter YAML does not parse: value does not match its explicit tag (For input string: \"yes\")",
+            ),
+            "--adopt",
+        )
+    }
+
+    @Test
+    fun `adopt - a linked root index md is a conflict in 0_3 and is kept in 0_2`() {
+        val target = home.resolve("root.md").apply { writeText(ROOT_INDEX.replace("0.2", "0.3")) }
+        symbolicLink(repo.resolve("docs/index.md"), target)
+        assertConflict(
+            listOf("docs/index.md exists but is not a bundle root: index.md is a symbolic link — replace it with a regular file"),
+            "--adopt",
+        )
+        target.writeText(ROOT_INDEX)
+        assertEquals(Run(0, "[created] okf.yaml\n[kept] docs/index.md\nokf init OK: 1 file(s) created.\n", ""), init("--adopt"))
+        assertEquals(ROOT_INDEX, target.readText())
     }
 
     @Test

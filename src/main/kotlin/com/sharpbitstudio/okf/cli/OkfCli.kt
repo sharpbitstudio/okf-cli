@@ -119,13 +119,17 @@ class OkfCli(
      * In the hub (`satellites`), also the "Repos" section of the bundle-root index.md.
      */
     private fun index(bundle: File, config: OkfConfig): Int {
+        val version = OkfBundle.version(bundle)
+        OkfBundle.requireNoLinkedIndex(bundle, version)
         val renderers = listOf<Pair<String, (File, String) -> String>>(
-            OkfIndexRenderer.ADR_DIR to { dir, command -> OkfIndexRenderer.renderAdrIndex(dir, command, config.indexLanguage, config.adrReadmeLink) },
-            OkfIndexRenderer.FEATURES_DIR to { dir, command -> OkfIndexRenderer.renderFeaturesIndex(dir, command, config.indexLanguage) },
+            OkfIndexRenderer.ADR_DIR to { dir, command ->
+                OkfIndexRenderer.renderAdrIndex(dir, command, config.indexLanguage, config.adrReadmeLink, version)
+            },
+            OkfIndexRenderer.FEATURES_DIR to { dir, command -> OkfIndexRenderer.renderFeaturesIndex(dir, command, config.indexLanguage, version) },
         )
         // Render all before writing any, so broken frontmatter leaves the indexes untouched.
-        val rendered = renderers.map { (dir, render) -> bundle.resolve(dir) to render }
-            .filter { (dir, _) -> dir.isDirectory }
+        val rendered = renderers.filter { (name, _) -> OkfBundle.hasDirectory(bundle, name, version) }
+            .map { (name, render) -> bundle.resolve(name) to render }
             .map { (dir, render) -> dir.resolve("index.md") to render(dir, config.indexCommand) }
         val rootIndex = bundle.resolve("index.md")
         val repos = if (config.satellites.isEmpty()) {
@@ -133,7 +137,7 @@ class OkfCli(
         } else {
             if (!rootIndex.isFile) throw OkfException(OkfChecker.MISSING_ROOT_INDEX)
             val text = OkfFrontmatter.normalize(rootIndex.readText(Charsets.UTF_8))
-            OkfIndexRenderer.replaceReposBlock(text, OkfIndexRenderer.renderReposBlock(config.satellites, config.indexCommand))
+            OkfIndexRenderer.replaceReposBlock(text, OkfIndexRenderer.renderReposBlock(config.satellites, config.indexCommand), version)
         }
         rendered.forEach { (file, text) -> OkfIndexRenderer.write(file, text) }
         repos?.let { OkfIndexRenderer.write(rootIndex, it, keepBom = true) }
@@ -142,8 +146,9 @@ class OkfCli(
 
     private fun check(args: CliArgs, bundle: File, config: OkfConfig): Int {
         val repo = args.repo
+        val version = OkfBundle.version(bundle)
         val index = RepoIndex.fromDisk(repo, OkfGit.listFiles(repo), config.sourceRoots)
-        val refs = OkfRefChecker(index, bundle.relativeTo(repo).invariantSeparatorsPath, config.externalRepos, config.refExtensions) {
+        val refs = OkfRefChecker(index, bundle.relativeTo(repo).invariantSeparatorsPath, config.externalRepos, config.refExtensions, version) {
             OkfGit.ignored(repo, it)
         }
         val result = OkfChecker.check(
@@ -154,6 +159,7 @@ class OkfCli(
             refs = refs,
             refsStrict = args.refsStrict,
             codePathsRequired = args.codePathsRequired,
+            version = version,
         )
         result.warnings.forEach { err.println("OKF WARNING: $it") }
         // Workflow commands on stdout become PR annotations on the offending doc line.
@@ -218,7 +224,8 @@ class OkfCli(
         val mergeBase = OkfGit.mergeBase(repo, baseRef)
             ?: return impactUnavailable(strict, "no merge-base between '$baseRef' and HEAD (shallow clone? CI needs fetch-depth: 0)")
 
-        val docs = OkfBundle.markdownFiles(bundle)
+        val version = OkfBundle.version(bundle)
+        val docs = OkfBundle.markdownFiles(bundle, version)
             .filter { it.file.name !in OkfFrontmatter.RESERVED }
             .map { (path, file) -> RefDoc(path, file.readText(Charsets.UTF_8)) }
         val changed = OkfGit.changedFiles(repo, mergeBase)
@@ -236,6 +243,7 @@ class OkfCli(
             uncommitted,
             touchers = { path -> touchers.getOrPut(path) { OkfGit.commitsTouching(repo, "$mergeBase..HEAD", path) } },
             isAncestorOrSelf = { a, b -> a == b || ancestry.getOrPut(a to b) { OkfGit.isAncestor(repo, a, b) } },
+            version = version,
         )
 
         val against = "merge-base ${mergeBase.take(7)} with ${if (FULL_SHA.matches(baseRef)) baseRef.take(7) else baseRef}"

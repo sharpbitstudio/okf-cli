@@ -686,7 +686,7 @@ class OkfCliTest {
         repo.resolve("docs/index.md").delete()
         val noRootIndex = run("index", "--repo=${repo.path}")
         assertEquals(1, noRootIndex.code, noRootIndex.toString())
-        assertEquals("okf index: index.md (bundle root) is missing — required, must carry okf_version \"0.2\"", noRootIndex.err.trim())
+        assertEquals("okf index: index.md (bundle root) is missing — required, must carry okf_version \"0.2\" or \"0.3\"", noRootIndex.err.trim())
     }
 
     @Test

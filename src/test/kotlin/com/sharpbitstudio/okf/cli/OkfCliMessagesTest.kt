@@ -195,7 +195,7 @@ class OkfCliMessagesTest {
         repo.resolve("docs/index.md").delete()
         val run = run("index", "--repo=${repo.path}")
         assertEquals(1, run.code, "OkfCli#8")
-        assertEquals("okf index: index.md (bundle root) is missing — required, must carry okf_version \"0.2\"\n", run.err, "OkfCli#8")
+        assertEquals("okf index: index.md (bundle root) is missing — required, must carry okf_version \"0.2\" or \"0.3\"\n", run.err, "OkfCli#8")
     }
 
     // --- index ---

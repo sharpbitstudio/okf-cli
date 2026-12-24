@@ -1,10 +1,10 @@
 # CLAUDE.md
 
-`okf-cli` builds `okf`, a Kotlin CLI that keeps an OKF (Open Knowledge Format) v0.2 docs bundle consistent with
-the code: `okf index|check|impact` work on one repo's bundle, `okf xcheck` checks a hub repo and its satellites
-together, `okf init` writes `okf.yaml` and the bundle root for a new bundle, `okf wrapper` writes the launcher
-`okfw` (`launcher/`, embedded in the jar) that runs the version a repo pins, `okf version` prints
-`okf-cli <version>`. Documentation lives in the repo's own OKF bundle:
+`okf-cli` builds `okf`, a Kotlin CLI that keeps an OKF (Open Knowledge Format) v0.2 or v0.3 docs bundle (its
+root `index.md` declares the version) consistent with the code: `okf index|check|impact` work on one repo's bundle,
+`okf xcheck` checks a hub repo and its satellites together, `okf init` writes `okf.yaml` and the bundle root for
+a new bundle, `okf wrapper` writes the launcher `okfw` (`launcher/`, embedded in the jar) that runs the version a
+repo pins, `okf version` prints `okf-cli <version>`. Documentation lives in the repo's own OKF bundle:
 `docs/index.md`; CLI, `okf.yaml` schema, bundle rules and the compatibility contract in `docs/reference.md`;
 writing documents for the checks in `docs/authoring.md`; the launcher and its pin file in `docs/launcher.md`; the
 GitHub Actions in `docs/github-actions.md`; build, CI, release and third-party licences in
@@ -32,11 +32,11 @@ java -jar build/libs/okf-cli-<version>-all.jar version
 - `docs/build-release.md` covers `build.gradle.kts`, the workflows, `LICENSE`, `NOTICE`, `third-party-licenses/`
   and `.gitattributes`; `docs/launcher.md` covers `launcher/`; `docs/github-actions.md` covers `action.yml`,
   `action/` and `xcheck/`.
-- `docs/authoring.md` also covers the Kotlin files that implement frontmatter parsing, `code_paths` globs, code
-  references and `Docs-Impact:` trailers (`OkfCodePaths.kt`, `OkfFrontmatter.kt`, `OkfGit.kt`, `OkfGlob.kt`,
-  `OkfImpact.kt`, `OkfMarkdown.kt`, `OkfRefChecker.kt`, `RepoIndex.kt`): a change there impacts it as well as
-  `docs/reference.md`, and each needs an update or a trailer (one trailer can name both:
-  `Docs-Impact: reference, authoring — <reason>`).
+- `docs/authoring.md` also covers the Kotlin files that implement what belongs to a bundle, frontmatter parsing,
+  `code_paths` globs, code references and `Docs-Impact:` trailers (`OkfBundle.kt`, `OkfCodePaths.kt`,
+  `OkfCoreSchema.kt`, `OkfFrontmatter.kt`, `OkfGit.kt`, `OkfGlob.kt`, `OkfImpact.kt`, `OkfMarkdown.kt`,
+  `OkfRefChecker.kt`, `RepoIndex.kt`): a change there impacts it as well as `docs/reference.md`, and each needs
+  an update or a trailer (one trailer can name both: `Docs-Impact: reference, authoring — <reason>`).
 
 ## Conventions
 
@@ -59,9 +59,9 @@ java -jar build/libs/okf-cli-<version>-all.jar version
 ## Compatibility contract
 
 - Semver. From **1.0.0 final**, within a major: for the same repository content, `okf.yaml`, command-line flags,
-  git state and clock (`stale_after`), the findings, exit codes and generated indexes stay identical. New
-  behaviour arrives only behind new optional keys; bug fixes are listed in `CHANGELOG.md`. Pre-releases are
-  exempt.
+  git state and clock (`stale_after`), the findings, exit codes and generated indexes stay identical, for bundles
+  that declare an OKF version the release supports. New behaviour arrives only behind new optional keys and newly
+  supported OKF versions; bug fixes are listed in `CHANGELOG.md`. Pre-releases are exempt.
 - Message text: what the tool writes itself is covered; text passed through from the YAML parser, git or the
   operating system, lists of allowed values (they grow) and the usage text are not. Details in `docs/reference.md`.
 - The file name `okf.yaml` and the keys `repo`, `hub_repo`, `satellites` never change (tooling built around

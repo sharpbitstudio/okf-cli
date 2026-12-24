@@ -8,7 +8,7 @@ plugins {
 /** CLI entry point (`@file:JvmName("Main")` in com/sharpbitstudio/okf/cli/Main.kt). */
 val cliMainClass = "com.sharpbitstudio.okf.cli.Main"
 
-description = "OKF (Open Knowledge Format) v0.2 docs-bundle CLI: index, check, impact, xcheck."
+description = "OKF (Open Knowledge Format) v0.2 / v0.3 docs-bundle CLI: index, check, impact, xcheck."
 
 repositories {
     mavenCentral()
