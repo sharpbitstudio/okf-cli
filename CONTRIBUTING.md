@@ -72,6 +72,10 @@ each impacted document in that commit or in a commit that descends from it. One 
 document; one trailer can name them all (`Docs-Impact: reference, authoring — <reason>`). The rules for trailers,
 `code_paths` and code references are in [docs/authoring.md](docs/authoring.md).
 
+`docs_required_for` in `okf.yaml` names the code that needs a document. A new file there that no document covers fails
+the impact check, and a trailer does not help: add the file to the `code_paths` of the document that describes it
+([docs/authoring.md](docs/authoring.md#code-that-needs-a-document)).
+
 ## Changelog
 
 A change to what users run (the CLI in `src/main/`, the launcher, the GitHub Actions, a runtime dependency, or what
