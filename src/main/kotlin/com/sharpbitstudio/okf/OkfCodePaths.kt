@@ -46,15 +46,7 @@ object OkfCodePaths {
                 problems += "$label must be a non-empty string, got '$entry'"
                 return@forEachIndexed
             }
-            val reason = when {
-                entry.startsWith('/') || WINDOWS_DRIVE.containsMatchIn(entry) -> "must be relative to the repo root, not absolute"
-                '\\' in entry -> "must use `/` as separator, not `\\`"
-                entry.split('/').any { it == ".." } -> "must not contain `..` segments"
-                entry.startsWith("./") -> "must not start with `./` (globs are repo-root relative already)"
-                entry == bundlePath || entry.startsWith("$bundlePath/") -> "must not point into the docs bundle ($bundlePath/) — it names code"
-                !seen.add(entry) -> "duplicates an earlier entry"
-                else -> null
-            }
+            val reason = pathProblem(entry, bundlePath) ?: "duplicates an earlier entry".takeIf { !seen.add(entry) }
             if (reason != null) {
                 problems += "$label '$entry' $reason"
                 return@forEachIndexed
@@ -76,4 +68,14 @@ object OkfCodePaths {
         }
         return CodePathsResult(problems, warnings)
     }
+
+    internal fun pathProblem(glob: String, bundlePath: String): String? =
+        when {
+            glob.startsWith('/') || WINDOWS_DRIVE.containsMatchIn(glob) -> "must be relative to the repo root, not absolute"
+            '\\' in glob -> "must use `/` as separator, not `\\`"
+            glob.split('/').any { it == ".." } -> "must not contain `..` segments"
+            glob.startsWith("./") -> "must not start with `./` (globs are repo-root relative already)"
+            glob == bundlePath || glob.startsWith("$bundlePath/") -> "must not point into the docs bundle ($bundlePath/) — it names code"
+            else -> null
+        }
 }
