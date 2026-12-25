@@ -112,6 +112,7 @@ object OkfImpact {
         val code = changedSet.filterNot { it == bundlePath || it.startsWith("$bundlePath/") }.sorted()
         val acks = commits.mapNotNull { acknowledgement(it, docPaths, bundlePath, findings) }
         val rank = commits.withIndex().associate { (i, commit) -> commit.sha to i }
+        val history = History(uncommittedSet, touchers, isAncestorOrSelf)
 
         val entries = mutableListOf<ImpactEntry>()
         var documents = 0
@@ -148,9 +149,7 @@ object OkfImpact {
                 emptyList() // no coverage at all (reported below), or a work-tree update, which covers everything
             } else {
                 val coverers = docTouchers + applicable.map { it.sha }
-                files.filter { file ->
-                    file in uncommittedSet || touchers(file).any { toucher -> coverers.none { isAncestorOrSelf(toucher, it) } }
-                }
+                files.filterNot { history.covers(coverers, it) }
             }
             if (newest != null && uncovered.isEmpty()) {
                 entries += ImpactEntry(repoPath, newest.state, files, newest.sha.takeIf { newest.state == ImpactState.ACKNOWLEDGED })
@@ -191,6 +190,15 @@ object OkfImpact {
         val folded = mutableListOf<String>()
         block.forEach { if (CONTINUATION.matches(it)) folded[folded.lastIndex] += " " + it.trim() else folded += it }
         return folded.mapNotNull { TRAILER_LINE.matchEntire(it)?.groupValues?.get(1)?.trim() }
+    }
+
+    private class History(
+        private val uncommitted: Set<String>,
+        private val touchers: (String) -> List<String>,
+        private val isAncestorOrSelf: (String, String) -> Boolean,
+    ) {
+        fun covers(commits: Collection<String>, file: String): Boolean =
+            file !in uncommitted && touchers(file).all { toucher -> commits.any { isAncestorOrSelf(toucher, it) } }
     }
 
     /** A doc update or acknowledgement at commit [sha] (`null` = the work tree, which covers everything). */
