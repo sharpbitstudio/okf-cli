@@ -3,7 +3,7 @@ type: Guide
 title: "Build, CI and release"
 description: "How okf-cli is built and tested (bytecode 17 on JDK 25, the three jars, the licence files inside them and the launcher in the thin and all jars, the network tests), what CI runs (build, e2e), how a GitHub release gets its jar, checksum and build-provenance attestation, how this repo checks its own docs bundle, how dependency updates are handled, and where the third-party licences live."
 tags: [build, ci, e2e, release, attestation, licences]
-code_paths: ["build.gradle.kts", "gradle.properties", "gradle/libs.versions.toml", ".github/workflows/**", ".github/dependabot.yml", "src/main/resources/com/sharpbitstudio/okf/version.properties", "LICENSE", "NOTICE", "third-party-licenses/**", ".gitattributes"]
+code_paths: ["build.gradle.kts", "gradle.properties", "gradle/libs.versions.toml", ".github/workflows/**", ".github/dependabot.yml", "okf.yaml", "src/main/resources/com/sharpbitstudio/okf/version.properties", "LICENSE", "NOTICE", "third-party-licenses/**", ".gitattributes"]
 ---
 # Build, CI and release
 
@@ -264,11 +264,15 @@ Each `-Pokf.*` property that is set becomes one `--<option>=<value>` (an empty v
 `-Pokf.base=` skips the impact check).
 
 [reference.md](reference.md) carries `code_paths` on `src/main/kotlin/com/sharpbitstudio/okf/**`, and this
-document on the build, the workflows, the Dependabot configuration, the licence files and `.gitattributes`. A change
-there therefore fails the strict `okfImpact` run above on a branch until the matching document is updated, or until
-the change is acknowledged with a commit trailer naming it: `Docs-Impact: reference — <reason>` for a Kotlin change,
-`Docs-Impact: build-release — <reason>` for a change to the build, the workflows, the Dependabot configuration,
-the licence files or `.gitattributes`.
+document on the build, the workflows, the Dependabot configuration, `okf.yaml`, the licence files and
+`.gitattributes`. A change there therefore fails the strict `okfImpact` run above on a branch until the matching
+document is updated, or until the change is acknowledged with a commit trailer naming it:
+`Docs-Impact: reference — <reason>` for a Kotlin change, `Docs-Impact: build-release — <reason>` for a change to the
+build, the workflows, the Dependabot configuration, `okf.yaml`, the licence files or `.gitattributes`.
+
+`docs_required_for` in `okf.yaml` names `src/main/`, `launcher/`, `action/`, `xcheck/` and `action.yml`. Documents cover
+all of it today, so a new file outside their `code_paths` fails the same run until one of them names it
+([authoring.md](authoring.md#code-that-needs-a-document)).
 
 [authoring.md](authoring.md) also covers the eleven Kotlin files listed in its `code_paths`, which implement what
 belongs to a bundle, frontmatter parsing, `code_paths` globs, code that needs a document, code references and

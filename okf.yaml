@@ -4,3 +4,4 @@ schema_version: 1
 repo: okf-cli
 index_command: ./gradlew okfIndex
 index_language: en
+docs_required_for: ["src/main/**", "launcher/**", "action/**", "xcheck/**", "action.yml"]

@@ -29,15 +29,18 @@ java -jar build/libs/okf-cli-<version>-all.jar version
 - `docs/reference.md` carries `code_paths: src/main/kotlin/com/sharpbitstudio/okf/**`, so every behaviour change
   fails the strict `okfImpact` on a branch until the reference is updated in that commit or a commit that descends
   from it. Alternatively, add a `Docs-Impact: reference — <reason>` trailer, which fits pure refactors.
-- `docs/build-release.md` covers `build.gradle.kts`, the workflows, `LICENSE`, `NOTICE`, `third-party-licenses/`
-  and `.gitattributes`; `docs/launcher.md` covers `launcher/`; `docs/github-actions.md` covers `action.yml`,
-  `action/` and `xcheck/`.
+- `docs/build-release.md` covers `build.gradle.kts`, the workflows, `okf.yaml`, `LICENSE`, `NOTICE`,
+  `third-party-licenses/` and `.gitattributes`; `docs/launcher.md` covers `launcher/`; `docs/github-actions.md` covers
+  `action.yml`, `action/` and `xcheck/`.
 - `docs/authoring.md` also covers the Kotlin files that implement what belongs to a bundle, frontmatter parsing,
   `code_paths` globs, code that needs a document, code references and `Docs-Impact:` trailers (`OkfBundle.kt`,
   `OkfCodePaths.kt`, `OkfCoreSchema.kt`, `OkfCoverage.kt`, `OkfFrontmatter.kt`, `OkfGit.kt`, `OkfGlob.kt`,
   `OkfImpact.kt`, `OkfMarkdown.kt`, `OkfRefChecker.kt`, `RepoIndex.kt`): a change there impacts it as well as
   `docs/reference.md`, and each needs an update or a trailer (one trailer can name both:
   `Docs-Impact: reference, authoring — <reason>`).
+- `docs_required_for` in `okf.yaml` covers `src/main/`, `launcher/`, `action/`, `xcheck/` and `action.yml`: a new file
+  there fails the strict `okfImpact` until the `code_paths` of a document match it (a trailer does not help). Today a
+  document covers every one of them; `okfCheck` prints an `OKF INFO:` line when that stops being true.
 
 ## Conventions
 
