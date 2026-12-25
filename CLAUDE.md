@@ -33,10 +33,11 @@ java -jar build/libs/okf-cli-<version>-all.jar version
   and `.gitattributes`; `docs/launcher.md` covers `launcher/`; `docs/github-actions.md` covers `action.yml`,
   `action/` and `xcheck/`.
 - `docs/authoring.md` also covers the Kotlin files that implement what belongs to a bundle, frontmatter parsing,
-  `code_paths` globs, code references and `Docs-Impact:` trailers (`OkfBundle.kt`, `OkfCodePaths.kt`,
-  `OkfCoreSchema.kt`, `OkfFrontmatter.kt`, `OkfGit.kt`, `OkfGlob.kt`, `OkfImpact.kt`, `OkfMarkdown.kt`,
-  `OkfRefChecker.kt`, `RepoIndex.kt`): a change there impacts it as well as `docs/reference.md`, and each needs
-  an update or a trailer (one trailer can name both: `Docs-Impact: reference, authoring — <reason>`).
+  `code_paths` globs, code that needs a document, code references and `Docs-Impact:` trailers (`OkfBundle.kt`,
+  `OkfCodePaths.kt`, `OkfCoreSchema.kt`, `OkfCoverage.kt`, `OkfFrontmatter.kt`, `OkfGit.kt`, `OkfGlob.kt`,
+  `OkfImpact.kt`, `OkfMarkdown.kt`, `OkfRefChecker.kt`, `RepoIndex.kt`): a change there impacts it as well as
+  `docs/reference.md`, and each needs an update or a trailer (one trailer can name both:
+  `Docs-Impact: reference, authoring — <reason>`).
 
 ## Conventions
 

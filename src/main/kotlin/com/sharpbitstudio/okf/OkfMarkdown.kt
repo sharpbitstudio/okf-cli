@@ -14,13 +14,15 @@ internal data class MdHeading(val line: Int, val text: String)
 /** [label] is normalized ([OkfMarkdown.normalizeLabel]). */
 internal data class MdDefinition(val label: String, val target: String)
 
+internal enum class FenceLine { OUTSIDE, MARKER, CONTENT }
+
 /** The few Markdown structures the OKF checks need, recognized line by line, without a full CommonMark parser. */
 object OkfMarkdown {
     /** Opening line of a fenced code block (CommonMark: up to 3 spaces of indent, 3+ backticks or tildes). */
     private val FENCE_OPEN = Regex("""^ {0,3}(`{3,}|~{3,})(.*)$""")
 
     /** One block-quote container level: up to 3 spaces of indent, `>`, one optional space. */
-    private val QUOTE_LEVEL = Regex("""^ {0,3}> ?""")
+    private val QUOTE_LEVEL = Regex(""" {0,3}> ?""")
 
     private val ATX_HEADING = Regex("""^ {0,3}#{1,6}(?![^ \t])""")
 
@@ -34,7 +36,7 @@ object OkfMarkdown {
     /** Parenthesis nesting depth a bare link destination may use (CommonMark: balanced parentheses). */
     private const val DEST_PAREN_DEPTH = 3
 
-    private const val COMMENT_END = "-->"
+    internal const val COMMENT_END = "-->"
 
     /**
      * A bare link destination: no whitespace, parentheses only balanced (`foo(bar).md`), up to [DEST_PAREN_DEPTH] deep,
@@ -71,31 +73,33 @@ object OkfMarkdown {
      * fewer `>` levels). An unclosed fence runs to the end of the text (as in CommonMark).
      */
     fun stripFencedBlocks(markdown: String): String {
-        var fence: String? = null
-        var fenceDepth = 0
-        return markdown.split('\n').joinToString("\n") { line ->
+        val fences = FenceReader()
+        return markdown.split('\n').joinToString("\n") { line -> if (fences.next(line) == FenceLine.OUTSIDE) line else "" }
+    }
+
+    internal class FenceReader {
+        private var fence: String? = null
+        private var fenceDepth = 0
+
+        fun next(line: String): FenceLine {
             val open = fence
             if (open != null) {
                 val (depth, content) = unquote(line, fenceDepth)
-                if (depth < fenceDepth) {
-                    fence = null // the enclosing quote ended, closing the fence; the line is content again
-                } else {
-                    if (isClosingFence(content, open)) fence = null
-                    return@joinToString ""
-                }
+                val closes = isClosingFence(content, open)
+                if (depth < fenceDepth || closes) fence = null
+                if (depth >= fenceDepth) return if (closes) FenceLine.MARKER else FenceLine.CONTENT
             }
             val (depth, content) = unquote(line)
             val match = FENCE_OPEN.matchEntire(content)
             // A backtick fence's info string cannot contain backticks (that would be inline code).
-            if (match == null || (match.groupValues[1][0] == '`' && '`' in match.groupValues[2])) {
-                line
-            } else {
-                fence = match.groupValues[1]
-                fenceDepth = depth
-                ""
-            }
+            if (match == null || (match.groupValues[1][0] == '`' && '`' in match.groupValues[2])) return FenceLine.OUTSIDE
+            fence = match.groupValues[1]
+            fenceDepth = depth
+            return FenceLine.MARKER
         }
     }
+
+    internal fun isAtxHeading(line: String): Boolean = ATX_HEADING.containsMatchIn(unquote(line).second)
 
     /**
      * Inline code spans on one line (opening and closing backtick runs of equal length, as in
@@ -228,13 +232,12 @@ object OkfMarkdown {
     /** Strips up to [maxLevels] block-quote prefixes ([QUOTE_LEVEL]); returns the levels stripped and the rest. */
     private fun unquote(line: String, maxLevels: Int = Int.MAX_VALUE): Pair<Int, String> {
         var depth = 0
-        var rest = line
+        var at = 0
         while (depth < maxLevels) {
-            val prefix = QUOTE_LEVEL.find(rest) ?: break
-            rest = rest.substring(prefix.range.last + 1)
+            at = QUOTE_LEVEL.matchAt(line, at)?.range?.last?.plus(1) ?: break
             depth++
         }
-        return depth to rest
+        return depth to line.substring(at)
     }
 
     /** Closing fence: up to 3 spaces of indent, then only the opening fence char, at least as many as opened. */

@@ -105,6 +105,15 @@ class OkfXcheckCliTest {
     }
 
     @Test
+    fun `a satellite may set docs_required_for, xcheck does nothing with it`() {
+        val before = xcheck()
+        satA.resolve("okf.yaml").appendText("docs_required_for: [\"lib/**\", \"gone/**\"]\ndocs_required_except: [\"lib/gen/**\"]\n")
+        commit(satA, "require documents", DAY_0)
+        assertEquals(before, xcheck())
+        assertEquals(0, before.code, before.toString())
+    }
+
+    @Test
     fun `failures of checks a, b, c and e - exit 1, one block on stderr, report grouped by check`() {
         // (a) broken references into the hub and a satellite, incl. a line past the end; hub and sat-b targets
         // alternate, and the findings still come in line order.
@@ -501,7 +510,7 @@ class OkfXcheckCliTest {
             listOf(
                 "okf xcheck: 2 setup problems:",
                 "  - sat-a: okf.yaml repo 'sat-x' does not match its checkout directory 'sat-a'",
-                "  - sat-b: okf.yaml: unknown key(s) [bogus] — allowed: [adr_readme_link, base_ref, docs_root, drift_days, external_repos, extra_types, hub_repo, " +
+                "  - sat-b: okf.yaml: unknown key(s) [bogus] — allowed: [adr_readme_link, base_ref, docs_required_except, docs_required_for, docs_root, drift_days, external_repos, extra_types, hub_repo, " +
                     "index_command, index_language, ref_extensions, repo, satellites, schema_version, source_roots]",
             ),
             xcheck().err.trim().lines(),

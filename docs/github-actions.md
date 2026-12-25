@@ -168,7 +168,8 @@ The error annotations have the title `okf-cli`. Before each command, the action 
 passed on unchanged. The jar's annotations that name a file (`::error file=…`, `::warning file=…`) name it relative
 to `repo`, so with a `repo` other than the workspace root GitHub may not link them to the file: check out the
 repository at the workspace root so that these paths match the workspace (a code-reference finding names the line
-of the reference, an impact finding line 1 of the document; [reference.md](reference.md#cli)).
+of the reference, an impact finding line 1 of the document or of a code file without one;
+[reference.md](reference.md#cli)).
 
 ## The xcheck action
 

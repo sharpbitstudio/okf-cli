@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- New optional `okf.yaml` keys `docs_required_for` and `docs_required_except`: globs of the code that needs a document,
+  and of the files in it that do not. `okf impact` then also looks at changed files that no document covers with its
+  `code_paths`. An ADR, a Plan, a Risk Register, a draft, a deprecated document and a document without a title, a
+  description or text do not count. A new or moved file needs a document. A changed file needs a document or a commit
+  trailer with the new word `undocumented`: `Docs-Impact: undocumented — <reason>`. Such a finding is a failure with
+  `--impact-strict` and a warning without it, and its annotation points at the first of the files. `okf check` counts
+  the files without a document in an info line, which never fails, and reports a glob of `docs_required_for` that
+  matches no file as a problem. `docs/authoring.md`, "Code that needs a document", has the rules.
+
+  Without the keys the output does not change, except that the message about an unknown `okf.yaml` key lists the two new
+  names; `undocumented` in a trailer is then still a document ID. Earlier versions reject the keys (exit `2`). In a
+  federation, a satellite may use them only once the version the hub pins knows them; `okf xcheck` does nothing else
+  with them.
+- Fix: a line with very many block-quote markers (`>`) in a document or a commit message is read in linear time. On a
+  document with one line of 1,048,576 of them, `okf check` took over a minute.
+- Kotlin API: `OkfConfig`, `OkfCheckResult`, `ImpactResult`, `ImpactFinding` and `OkfImpact.evaluate` have new last
+  parameters with defaults, and `OkfCoverage`, `DocsRequired`, `DocsRequiredResult`, `AcknowledgedFiles`,
+  `OkfGit.changes` and `OkfGit.Changes` are new. Calls compile without a change; a callable reference to one of the
+  changed functions or constructors has the new parameters. Code compiled against an earlier version has to be compiled
+  again.
+
 ## 1.1.0 — 2026-12-24
 
 Support for OKF 0.3, chosen by each bundle: one that declares `okf_version: "0.2"` is judged by the same rules as

@@ -39,7 +39,7 @@ class OkfConfigMessagesTest {
     @Test
     fun `unknown keys`() {
         assertEquals(
-            "okf.yaml: unknown key(s) [bogus, extra] — allowed: [adr_readme_link, base_ref, docs_root, drift_days, external_repos, extra_types, hub_repo, " +
+            "okf.yaml: unknown key(s) [bogus, extra] — allowed: [adr_readme_link, base_ref, docs_required_except, docs_required_for, docs_root, drift_days, external_repos, extra_types, hub_repo, " +
                 "index_command, index_language, ref_extensions, repo, satellites, schema_version, source_roots]",
             configError("schema_version: 1\nrepo: test-repo\nextra: 1\nbogus: 2\n"),
             "OkfConfig#4",
@@ -194,6 +194,86 @@ class OkfConfigMessagesTest {
             configError(BASE + "external_repos: [\"\"]\n"),
             "OkfConfig#29",
         )
+    }
+
+    @Test
+    fun `docs_required_for and docs_required_except entries follow the path rules of code_paths`() {
+        val reasons = mapOf(
+            "/src/**" to "must be relative to the repo root, not absolute",
+            "C:/src/**" to "must be relative to the repo root, not absolute",
+            "src\\**" to "must use `/` as separator, not `\\`",
+            "src/../lib/**" to "must not contain `..` segments",
+            "./src/**" to "must not start with `./` (globs are repo-root relative already)",
+            "guide/**" to "must not point into the docs bundle (guide/) — it names code",
+            "guide" to "must not point into the docs bundle (guide/) — it names code",
+        )
+        reasons.forEach { (glob, reason) ->
+            assertEquals(
+                "okf.yaml: docs_required_for entry '$glob' $reason",
+                configError(BASE + "docs_root: guide\ndocs_required_for: ['$glob']\n"),
+            )
+            assertEquals(
+                "okf.yaml: docs_required_except entry '$glob' $reason",
+                configError(BASE + "docs_root: guide\ndocs_required_for: [a]\ndocs_required_except: ['$glob']\n"),
+            )
+        }
+    }
+
+    @Test
+    fun `an invalid docs_required_for glob is named with the reason, control characters escaped`() {
+        val frame = "okf.yaml: docs_required_for entry 'src/' is not a valid glob: "
+        assertEquals(frame, configError(BASE + "docs_required_for: [src/]\n").take(frame.length))
+        val escaped = configError(BASE + "docs_required_for: [\"a\\n[\"]\n")
+        assertEquals("okf.yaml: docs_required_for entry 'a\\u000a[' is not a valid glob: ", escaped.substringBefore("glob: ") + "glob: ")
+        assertEquals(emptyList<Char>(), escaped.filter(Char::isISOControl).toList())
+    }
+
+    @Test
+    fun `docs_required_except needs docs_required_for, checked before its value`() {
+        val message = "okf.yaml: `docs_required_except` is only allowed together with a non-empty `docs_required_for`"
+        assertEquals(message, configError(BASE + "docs_required_except: [\"a/**\"]\n"))
+        assertEquals(message, configError(BASE + "docs_required_except: []\n"))
+        assertEquals(message, configError(BASE + "docs_required_except: 5\n"))
+        assertEquals(message, configError(BASE + "docs_required_for: []\ndocs_required_except: [\"/a\"]\n"))
+        assertEquals(
+            "okf.yaml: `docs_required_for` must be a YAML list of strings, got '5'",
+            configError(BASE + "docs_required_except: 5\ndocs_required_for: 5\n"),
+        )
+    }
+
+    @Test
+    fun `docs_required_for and docs_required_except of the wrong type`() {
+        assertEquals("okf.yaml: `docs_required_for` must be a YAML list of strings, got 'src/**'", configError(BASE + "docs_required_for: src/**\n"))
+        assertEquals("okf.yaml: `docs_required_for` must be a YAML list of strings, got 'null'", configError(BASE + "docs_required_for:\n"))
+        assertEquals("okf.yaml: docs_required_for[1] must be a non-empty string, got '5'", configError(BASE + "docs_required_for: [a, 5]\n"))
+        assertEquals("okf.yaml: docs_required_for[0] must be a non-empty string, got ' '", configError(BASE + "docs_required_for: [\" \"]\n"))
+        assertEquals(
+            "okf.yaml: `docs_required_except` must be a YAML list of strings, got '{}'",
+            configError(BASE + "docs_required_for: [a]\ndocs_required_except: {}\n"),
+        )
+        assertEquals(
+            "okf.yaml: docs_required_except[0] must be a non-empty string, got ''",
+            configError(BASE + "docs_required_for: [a]\ndocs_required_except: [\"\"]\n"),
+        )
+    }
+
+    @Test
+    fun `control characters in a docs_required_for or docs_required_except value of the wrong type are escaped`() {
+        val keys = mapOf("docs_required_for" to "", "docs_required_except" to "docs_required_for: [a]\n")
+        keys.forEach { (key, before) ->
+            assertEquals(
+                "okf.yaml: `$key` must be a YAML list of strings, got 'src/**\\u000alib/**'",
+                configError("$BASE$before$key: \"src/**\\nlib/**\"\n"),
+            )
+            assertEquals(
+                "okf.yaml: $key[0] must be a non-empty string, got '\\u0009'",
+                configError("$BASE$before$key: [\"\\t\"]\n"),
+            )
+            assertEquals(
+                "okf.yaml: $key[1] must be a non-empty string, got '{b=c\\u000ad}'",
+                configError("$BASE$before$key: [a, {b: \"c\\nd\"}]\n"),
+            )
+        }
     }
 
     @Test

@@ -270,10 +270,11 @@ the change is acknowledged with a commit trailer naming it: `Docs-Impact: refere
 `Docs-Impact: build-release — <reason>` for a change to the build, the workflows, the Dependabot configuration,
 the licence files or `.gitattributes`.
 
-[authoring.md](authoring.md) also covers the ten Kotlin files listed in its `code_paths`, which implement what
-belongs to a bundle, frontmatter parsing, `code_paths` globs, code references and `Docs-Impact:` trailers, so a
-change to one of them impacts both documents: each must be updated or acknowledged, in that commit or a commit that
-descends from it, in any mix; one trailer can name both (`Docs-Impact: reference, authoring — <reason>`).
+[authoring.md](authoring.md) also covers the eleven Kotlin files listed in its `code_paths`, which implement what
+belongs to a bundle, frontmatter parsing, `code_paths` globs, code that needs a document, code references and
+`Docs-Impact:` trailers, so a change to one of them impacts both documents: each must be updated or acknowledged, in
+that commit or a commit that descends from it, in any mix; one trailer can name both
+(`Docs-Impact: reference, authoring — <reason>`).
 
 ## Dependency updates
 

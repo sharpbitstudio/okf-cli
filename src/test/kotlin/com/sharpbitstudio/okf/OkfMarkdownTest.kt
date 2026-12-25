@@ -43,6 +43,21 @@ class OkfMarkdownTest {
         assertEquals(listOf("a", "", "", "", "b", "", "", ""), stripped.split('\n'))
     }
 
+    @Test
+    fun `a fence in nested quotes ends at its closing fence or with its quote`() {
+        val text = "> > ```\n> > `a.kt`\n> > ```\n> > b\n> ~~~\n> > c\n> ~~~\n> > ```\n> d\ne"
+        assertEquals(
+            listOf("", "", "", "> > b", "", "", "", "", "> d", "e"),
+            OkfMarkdown.stripFencedBlocks(text).split('\n'),
+        )
+    }
+
+    @Test
+    fun `a line of 1,048,576 quote markers is read in linear time`() {
+        val line = ">".repeat(1 shl 20)
+        assertSameText(line, withinSeconds(10) { OkfMarkdown.stripFencedBlocks(line) })
+    }
+
     // Long link targets: a megabyte (MIB) or 100,000 groups, far beyond what a recursive regex repetition survives on a
     // default thread stack. Each input is its own assertAll executable, so every failing input is recorded.
 
