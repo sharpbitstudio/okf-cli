@@ -1,5 +1,7 @@
 package com.sharpbitstudio.okf.cli
 
+import com.sharpbitstudio.okf.DocsRequired
+import com.sharpbitstudio.okf.DocsRequiredResult
 import com.sharpbitstudio.okf.FederatedRepo
 import com.sharpbitstudio.okf.ImpactFinding
 import com.sharpbitstudio.okf.ImpactState
@@ -7,6 +9,7 @@ import com.sharpbitstudio.okf.OkfBundle
 import com.sharpbitstudio.okf.OkfChecker
 import com.sharpbitstudio.okf.OkfConfig
 import com.sharpbitstudio.okf.OkfConfigException
+import com.sharpbitstudio.okf.OkfCoverage
 import com.sharpbitstudio.okf.OkfException
 import com.sharpbitstudio.okf.OkfFrontmatter
 import com.sharpbitstudio.okf.OkfGit
@@ -14,6 +17,7 @@ import com.sharpbitstudio.okf.OkfGithubActions
 import com.sharpbitstudio.okf.OkfImpact
 import com.sharpbitstudio.okf.OkfIndexRenderer
 import com.sharpbitstudio.okf.OkfRefChecker
+import com.sharpbitstudio.okf.OkfVersion
 import com.sharpbitstudio.okf.OkfXcheck
 import com.sharpbitstudio.okf.RefDoc
 import com.sharpbitstudio.okf.RepoIndex
@@ -188,6 +192,12 @@ class OkfCli(
                 "OKF INFO: ${result.codePathsMissing.size} $named have no `code_paths`; ${CliArgs.CODE_PATHS_REQUIRED} makes them failures.",
             )
         }
+        if (result.undocumented.isNotEmpty()) {
+            out.println(
+                "OKF INFO: ${result.undocumented.size} of ${result.docsRequiredCount} files under docs_required_for " +
+                    "have no document; okf impact asks for one when such a file changes.",
+            )
+        }
         if (result.problems.isNotEmpty()) {
             throw Failure("okf check found ${result.problems.size} problem(s):\n" + result.problems.joinToString("\n") { "  - $it" })
         }
@@ -228,7 +238,8 @@ class OkfCli(
         val docs = OkfBundle.markdownFiles(bundle, version)
             .filter { it.file.name !in OkfFrontmatter.RESERVED }
             .map { (path, file) -> RefDoc(path, file.readText(Charsets.UTF_8)) }
-        val changed = OkfGit.changedFiles(repo, mergeBase)
+        val changes = OkfGit.changes(repo, mergeBase)
+        val changed = changes.all
         val commits = OkfGit.commits(repo, "$mergeBase..HEAD")
         // A trailer or doc update at commit K covers what K could see (every toucher of a file K or an
         // ancestor of K); the work tree and untracked files are not covered (except by a doc update there).
@@ -244,20 +255,24 @@ class OkfCli(
             touchers = { path -> touchers.getOrPut(path) { OkfGit.commitsTouching(repo, "$mergeBase..HEAD", path) } },
             isAncestorOrSelf = { a, b -> a == b || ancestry.getOrPut(a to b) { OkfGit.isAncestor(repo, a, b) } },
             version = version,
+            docsRequired = docsRequired(repo, config, bundlePath, docs, version, changes),
         )
 
         val against = "merge-base ${mergeBase.take(7)} with ${if (FULL_SHA.matches(baseRef)) baseRef.take(7) else baseRef}"
         result.entries.forEach { if (it.state == ImpactState.NOT_UPDATED) err.println(it.line()) else out.println(it.line()) }
+        val required = result.docsRequired
+        required?.acknowledged?.forEach { out.println(it.line()) }
         reportImpact(strict, result.findings)
         out.println(
             when {
                 changed.isEmpty() && commits.isEmpty() -> "okf impact: nothing changed since $against."
-                result.documents == 0 ->
+                result.documents == 0 && required == null ->
                     "okf impact: 0 documents with code_paths — nothing to match (${result.changedCode.size} changed files outside $bundlePath/ since $against)."
                 else -> {
                     val counts = ImpactState.entries.joinToString(", ") { state -> "${result.entries.count { it.state == state }} ${state.label}" }
                     "okf impact: ${result.changedCode.size} changed files outside $bundlePath/ since $against; " +
                         "${result.documents} documents with code_paths, ${result.entries.size} impacted ($counts)" +
+                        required?.let { docsRequiredCounts(it) }.orEmpty() +
                         if (result.deprecatedSkipped > 0) "; ${result.deprecatedSkipped} deprecated skipped." else "."
                 }
             },
@@ -265,11 +280,37 @@ class OkfCli(
         return EXIT_OK
     }
 
+    private fun docsRequired(
+        repo: File,
+        config: OkfConfig,
+        bundlePath: String,
+        docs: List<RefDoc>,
+        version: OkfVersion,
+        changes: OkfGit.Changes,
+    ): DocsRequired? {
+        if (config.docsRequiredFor.isEmpty()) return null
+        fun files(paths: Set<String>) = paths.filter { repo.resolve(it).isFile }.toSet()
+        return DocsRequired(
+            OkfCoverage(config.docsRequiredFor, config.docsRequiredExcept, bundlePath, docs, version),
+            files(changes.added),
+            files(changes.existing),
+        )
+    }
+
+    private fun docsRequiredCounts(result: DocsRequiredResult): String {
+        val acknowledged = result.acknowledged.sumOf { it.files.size }
+        return "; docs required for ${result.covered + acknowledged + result.undocumented.size} files " +
+            "(${result.covered} covered, $acknowledged acknowledged, ${result.undocumented.size} WITHOUT A DOCUMENT)"
+    }
+
     private fun reportImpact(strict: Boolean, findings: List<ImpactFinding>) {
         if (findings.isEmpty()) return
         val level = if (strict) "error" else "warning"
         if (githubActions) {
-            findings.forEach { out.println(OkfGithubActions.annotation(level, IMPACT_TITLE, it.message, it.doc, it.doc?.let { 1 })) }
+            findings.forEach {
+                val file = it.doc ?: it.file
+                out.println(OkfGithubActions.annotation(level, IMPACT_TITLE, it.message, file, file?.let { 1 }))
+            }
         }
         if (strict) {
             throw Failure("okf impact found ${findings.size} problem(s):\n" + findings.joinToString("\n") { "  - $it" })

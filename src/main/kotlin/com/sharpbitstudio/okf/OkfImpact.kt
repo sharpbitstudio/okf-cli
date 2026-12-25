@@ -21,10 +21,22 @@ data class ImpactEntry(val doc: String, val state: ImpactState, val files: List<
     }
 }
 
-/** A finding that fails `okf impact` under `--impact-strict`; [doc] is repo-relative, `null` for a trailer finding. */
-data class ImpactFinding(val doc: String?, val message: String) {
+/**
+ * A finding that fails `okf impact` under `--impact-strict`; [doc] is repo-relative, `null` for a trailer finding and for
+ * code without a document, whose annotation points at [file].
+ */
+data class ImpactFinding(val doc: String?, val message: String, val file: String? = null) {
     override fun toString() = if (doc == null) message else "$doc: $message"
 }
+
+/** Turns on the rule for code that needs a document: [existing] are the changed files in the work tree, [added] the new ones. */
+class DocsRequired(val coverage: OkfCoverage, val added: Set<String>, val existing: Set<String>)
+
+data class AcknowledgedFiles(val commit: String, val files: List<String>) {
+    fun line(): String = OkfRefChecker.printable("[no document, acknowledged: ${commit.take(7)}] ${OkfImpact.fileList(files)}")
+}
+
+data class DocsRequiredResult(val covered: Int, val acknowledged: List<AcknowledgedFiles>, val undocumented: List<String>)
 
 /** Outcome of [OkfImpact.evaluate]. */
 data class ImpactResult(
@@ -37,6 +49,7 @@ data class ImpactResult(
     val deprecatedSkipped: Int,
     /** Changed files outside the docs bundle, sorted. */
     val changedCode: List<String>,
+    val docsRequired: DocsRequiredResult? = null,
 )
 
 /**
@@ -60,6 +73,8 @@ data class ImpactResult(
  */
 object OkfImpact {
     const val TRAILER = "Docs-Impact"
+
+    private const val UNDOCUMENTED = "undocumented"
 
     /** Changed files listed per entry before `(+N more)`. */
     const val MAX_FILES_SHOWN = 3
@@ -104,13 +119,14 @@ object OkfImpact {
         touchers: (String) -> List<String>,
         isAncestorOrSelf: (String, String) -> Boolean,
         version: OkfVersion = OkfVersion.V0_2,
+        docsRequired: DocsRequired? = null,
     ): ImpactResult {
         val findings = mutableListOf<ImpactFinding>()
         val docPaths = docs.map { it.path }.toSortedSet()
         val changedSet = changed.toSet()
         val uncommittedSet = uncommitted.toSet()
         val code = changedSet.filterNot { it == bundlePath || it.startsWith("$bundlePath/") }.sorted()
-        val acks = commits.mapNotNull { acknowledgement(it, docPaths, bundlePath, findings) }
+        val acks = commits.mapNotNull { acknowledgement(it, docPaths, bundlePath, docsRequired != null, findings) }
         val rank = commits.withIndex().associate { (i, commit) -> commit.sha to i }
         val history = History(uncommittedSet, touchers, isAncestorOrSelf)
 
@@ -155,7 +171,9 @@ object OkfImpact {
                 entries += ImpactEntry(repoPath, newest.state, files, newest.sha.takeIf { newest.state == ImpactState.ACKNOWLEDGED })
                 continue
             }
-            val trailer = "`$TRAILER: ${suggestedId(doc.path)} — <why it stays valid>`"
+            val id = suggestedId(doc.path)
+            val hint = if (docsRequired != null && id.equals(UNDOCUMENTED, ignoreCase = true)) "$id.md" else id
+            val trailer = "`$TRAILER: $hint — <why it stays valid>`"
             val after = "only for the changes it could see, but code it covers changed after it or outside its history (${fileList(uncovered)})"
             findings += ImpactFinding(
                 repoPath,
@@ -170,7 +188,63 @@ object OkfImpact {
             )
             entries += ImpactEntry(repoPath, ImpactState.NOT_UPDATED, files)
         }
-        return ImpactResult(entries, findings, documents, deprecatedSkipped, code)
+        val undocumentedTrailers = acks.filter { it.undocumented }.map { it.sha }
+        val required = docsRequired?.let { evaluateRequired(it, undocumentedTrailers, history, findings) }
+        return ImpactResult(entries, findings, documents, deprecatedSkipped, code, required)
+    }
+
+    /** [trailers] are the commits with an `undocumented` trailer, newest first. */
+    private fun evaluateRequired(
+        required: DocsRequired,
+        trailers: List<String>,
+        history: History,
+        findings: MutableList<ImpactFinding>,
+    ): DocsRequiredResult {
+        val files = (required.added + required.existing).filter(required.coverage::requiresDocument).sorted()
+        val (covered, uncovered) = files.partition(required.coverage::isCovered)
+        val acknowledged = mutableListOf<Pair<String, String>>()
+        val undocumented = mutableListOf<Pair<Group, String>>()
+        for (file in uncovered) {
+            val new = file in required.added
+            val trailer = if (new) null else history.newestSeeing(trailers, file)
+            if (!new && trailers.isNotEmpty() && history.covers(trailers, file)) {
+                acknowledged += (trailer ?: trailers.first()) to file
+            } else {
+                undocumented += Group(file.substringBeforeLast('/', ""), new, trailer) to file
+            }
+        }
+        undocumented.groupBy({ it.first }, { it.second })
+            .toSortedMap(compareBy({ it.directory }, { !it.new }, { trailers.indexOf(it.partlyAcknowledgedBy) }))
+            .mapTo(findings) { (group, names) -> undocumentedFinding(group, names, required.coverage) }
+        return DocsRequiredResult(
+            covered.size,
+            acknowledged.groupBy({ it.first }, { it.second })
+                .map { (commit, names) -> AcknowledgedFiles(commit, names) }
+                .sortedBy { trailers.indexOf(it.commit) },
+            undocumented.map { it.second },
+        )
+    }
+
+    private data class Group(val directory: String, val new: Boolean, val partlyAcknowledgedBy: String?)
+
+    private fun undocumentedFinding(group: Group, files: List<String>, coverage: OkfCoverage): ImpactFinding {
+        val one = files.size == 1
+        val them = if (one) "it" else "them"
+        val count = "${files.size} ${if (group.new) "new" else "changed"} ${if (one) "file" else "files"}"
+        val partly = group.partlyAcknowledgedBy
+            ?.let { ", acknowledged by commit ${it.take(7)} only for the changes it could see" }
+            .orEmpty()
+        val fix = if (group.new) {
+            "add $them to the `${OkfCodePaths.KEY}` of the document that describes $them, or write one"
+        } else {
+            "document $them, or add a commit trailer `$TRAILER: $UNDOCUMENTED — <why>`"
+        }
+        val nearMisses = files.flatMap(coverage::nearMisses).distinct().sortedBy { it.doc }
+        val shown = nearMisses.take(MAX_FILES_SHOWN).joinToString("") { "; `${it.doc}` matches but does not count: ${it.reason}" }
+        val more = if (nearMisses.size > MAX_FILES_SHOWN) " (+${nearMisses.size - MAX_FILES_SHOWN} more)" else ""
+        val message = "${group.directory.ifEmpty { "." }}/: $count that no document covers " +
+            "(${fileList(files.map { it.substringAfterLast('/') })})$partly — $fix$shown$more"
+        return ImpactFinding(null, OkfRefChecker.printable(message), files.first())
     }
 
     /**
@@ -199,6 +273,9 @@ object OkfImpact {
     ) {
         fun covers(commits: Collection<String>, file: String): Boolean =
             file !in uncommitted && touchers(file).all { toucher -> commits.any { isAncestorOrSelf(toucher, it) } }
+
+        fun newestSeeing(commits: List<String>, file: String): String? =
+            commits.firstOrNull { commit -> touchers(file).any { isAncestorOrSelf(it, commit) } }
     }
 
     /** A doc update or acknowledgement at commit [sha] (`null` = the work tree, which covers everything). */
@@ -218,17 +295,19 @@ object OkfImpact {
         }
     }
 
-    /** What the valid trailers of one commit acknowledge: every document (`none`) and/or the named ones (bundle-relative). */
-    private class Acknowledgement(val sha: String, val all: Boolean, val docs: Set<String>)
+    /** What the valid trailers of one commit acknowledge: every document (`none`), the named ones (bundle-relative), files without one. */
+    private class Acknowledgement(val sha: String, val all: Boolean, val docs: Set<String>, val undocumented: Boolean)
 
     /** Parses [commit]'s trailers; an invalid one becomes a finding and acknowledges nothing. `null` = the commit acknowledges nothing. */
     private fun acknowledgement(
         commit: ImpactCommit,
         docPaths: Set<String>,
         bundlePath: String,
+        docsRequired: Boolean,
         findings: MutableList<ImpactFinding>,
     ): Acknowledgement? {
         var all = false
+        var undocumented = false
         val named = mutableSetOf<String>()
         for (trailer in trailers(commit.message)) {
             val at = "commit ${commit.sha.take(7)}: `$TRAILER: $trailer`"
@@ -236,6 +315,19 @@ object OkfImpact {
             val ids = idPart.split(',').map(String::trim).filter(String::isNotEmpty)
             when {
                 ids.isEmpty() -> findings += ImpactFinding(null, "$at names no document — write `none — <reason>` or document IDs")
+                docsRequired && ids.any { it.equals(UNDOCUMENTED, ignoreCase = true) } -> when {
+                    ids.size > 1 -> findings += ImpactFinding(
+                        null,
+                        OkfRefChecker.printable("$at combines `$UNDOCUMENTED` with other values — write it in a trailer of its own"),
+                    )
+                    reason.isEmpty() -> findings += ImpactFinding(
+                        null,
+                        OkfRefChecker.printable(
+                            "$at: `$UNDOCUMENTED` requires a reason (`$TRAILER: $UNDOCUMENTED — <why it needs no document>`)",
+                        ),
+                    )
+                    else -> undocumented = true
+                }
                 ids.any { it.equals("none", ignoreCase = true) } -> when {
                     ids.size > 1 -> findings += ImpactFinding(null, "$at combines `none` with document IDs — use one or the other")
                     reason.isEmpty() ->
@@ -258,7 +350,7 @@ object OkfImpact {
                 }
             }
         }
-        return if (all || named.isNotEmpty()) Acknowledgement(commit.sha, all, named) else null
+        return if (all || undocumented || named.isNotEmpty()) Acknowledgement(commit.sha, all, named, undocumented) else null
     }
 
     sealed interface IdResolution {

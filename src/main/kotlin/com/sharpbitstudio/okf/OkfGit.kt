@@ -9,6 +9,9 @@ import java.nio.file.Path
  * The only place the OKF tooling runs external processes.
  */
 object OkfGit {
+    /** What differs from a commit: [all] paths; [added], in the work tree but not in the commit; [existing], in the work tree. */
+    data class Changes(val all: Set<String>, val added: Set<String>, val existing: Set<String>)
+
     /**
      * Environment removed from every git call (plus `GIT_TRACE*`): repo selection, injected config, and the pathspec
      * variables (`GIT_LITERAL_PATHSPECS`, `GIT_GLOB_PATHSPECS`, `GIT_NOGLOB_PATHSPECS`, `GIT_ICASE_PATHSPECS`), which
@@ -177,10 +180,19 @@ object OkfGit {
      * Files that differ between [commit] and the work tree (committed, staged and unstaged changes;
      * deletions included, a rename as old and new path) plus untracked-but-not-ignored files — `/`-separated.
      */
-    fun changedFiles(repoDir: File, commit: String): Set<String> {
-        val diff = git(repoDir, listOf("diff", "--name-only", "--no-renames", "-z", commit, "--"))
-        val untracked = git(repoDir, listOf("ls-files", "-z", "--others", "--exclude-standard"))
-        return (diff.split('\u0000') + untracked.split('\u0000')).filter { it.isNotEmpty() }.toSortedSet()
+    fun changedFiles(repoDir: File, commit: String): Set<String> = changes(repoDir, commit).all
+
+    /** [changedFiles] with their state; an untracked path that [commit] has (removed from the index only) is not added. */
+    fun changes(repoDir: File, commit: String): Changes {
+        val diff = git(repoDir, listOf("diff", "--name-status", "--no-renames", "-z", commit, "--"))
+            .split('\u0000').filter { it.isNotEmpty() }.chunked(2) { (status, path) -> status to path }
+        val untracked = git(repoDir, listOf("ls-files", "-z", "--others", "--exclude-standard")).split('\u0000').filter { it.isNotEmpty() }
+        val deleted = diff.filter { it.first == "D" }.map { it.second }.toSet()
+        return Changes(
+            all = (diff.map { it.second } + untracked).toSortedSet(),
+            added = (diff.filter { it.first == "A" }.map { it.second } + (untracked - deleted)).toSortedSet(),
+            existing = (diff.filter { it.first != "D" }.map { it.second } + untracked).toSortedSet(),
+        )
     }
 
     /**

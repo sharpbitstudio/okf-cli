@@ -272,6 +272,75 @@ class OkfGitTest {
         assertEquals(plain, OkfGit.ignored(repo, listOf(":!foo") + paths))
     }
 
+    @Test
+    fun `changes tells added files from the ones the commit has, and leaves deleted ones out of the work tree`(@TempDir repo: File) {
+        changeRepo(repo)
+        listOf("Changed.kt", "Moved.kt", "case.kt", "Deleted.kt", "DeletedInTree.kt", "Recreated.kt", "Unindexed.kt", "Same.kt").forEach {
+            repo.resolve(it).writeText("$it\n")
+        }
+        val base = commit(repo, "base")
+        assertEquals(OkfGit.Changes(emptySet(), emptySet(), emptySet()), OkfGit.changes(repo, base))
+
+        repo.resolve("Changed.kt").writeText("changed\n")
+        repo.resolve("dir").mkdirs()
+        git(repo, "mv", "Moved.kt", "dir/Moved.kt")
+        git(repo, "mv", "case.kt", "Case.kt")
+        git(repo, "rm", "-q", "Deleted.kt", "Recreated.kt")
+        repo.resolve("Größe ü.kt").writeText("x\n")
+        commit(repo, "changes")
+        repo.resolve("DeletedInTree.kt").delete()
+        repo.resolve("Recreated.kt").writeText("again\n")
+        git(repo, "rm", "-q", "--cached", "Unindexed.kt")
+        repo.resolve("Staged.kt").writeText("x\n")
+        git(repo, "add", "Staged.kt")
+        repo.resolve("Untracked.kt").writeText("x\n")
+
+        val added = setOf("dir/Moved.kt", "Case.kt", "Größe ü.kt", "Staged.kt", "Untracked.kt")
+        val existing = added + setOf("Changed.kt", "Recreated.kt", "Unindexed.kt")
+        val all = existing + setOf("Moved.kt", "case.kt", "Deleted.kt", "DeletedInTree.kt")
+        assertEquals(OkfGit.Changes(all, added, existing), OkfGit.changes(repo, base))
+        assertEquals(all, OkfGit.changedFiles(repo, base))
+        assertEquals(all.sorted(), OkfGit.changedFiles(repo, base).toList())
+    }
+
+    @Test
+    fun `changes lists a submodule by its path`(@TempDir repo: File) {
+        changeRepo(repo)
+        repo.resolve("A.kt").writeText("x\n")
+        val base = commit(repo, "base")
+        val lib = repo.resolve("vendor/lib").apply { mkdirs() }
+        git(lib, "init", "-q")
+        lib.resolve("README.md").writeText("lib\n")
+        git(lib, "add", "README.md")
+        git(lib, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "inner")
+        commit(repo, "add a submodule")
+        val submodule = setOf("vendor/lib")
+        assertEquals(OkfGit.Changes(submodule, submodule, submodule), OkfGit.changes(repo, base))
+    }
+
+    @Test
+    fun `a revert that restores a file deleted before the commit adds it`(@TempDir repo: File) {
+        changeRepo(repo)
+        repo.resolve("A.kt").writeText("x\n")
+        repo.resolve("B.kt").writeText("x\n")
+        commit(repo, "base")
+        git(repo, "rm", "-q", "A.kt")
+        val deletion = commit(repo, "delete A")
+        git(repo, "revert", "--no-edit", deletion)
+        assertEquals(OkfGit.Changes(setOf("A.kt"), setOf("A.kt"), setOf("A.kt")), OkfGit.changes(repo, deletion))
+    }
+
+    private fun changeRepo(repo: File) {
+        ignoreRepo(repo)
+        listOf(
+            "user.name" to "t",
+            "user.email" to "t@t",
+            "commit.gpgsign" to "false",
+            "core.autocrlf" to "false",
+            "core.hooksPath" to home.resolve("no-hooks").path,
+        ).forEach { (key, value) -> git(repo, "config", key, value) }
+    }
+
     /** A fresh repository for [OkfGit.ignored]: no global excludes file and no fsmonitor (the lookup runs with the global config). */
     private fun ignoreRepo(repo: File) {
         git(repo, "init", "-q")

@@ -86,6 +86,8 @@ data class OkfConfig(
     val extraTypes: List<String> = emptyList(),
     /** Hub only (`drift_days`): a Satellite Note committed more than this many days after its hub record is drift ([OkfXcheck]). */
     val driftDays: Int = DEFAULT_DRIFT_DAYS,
+    val docsRequiredFor: List<String> = emptyList(),
+    val docsRequiredExcept: List<String> = emptyList(),
 ) {
     /** The bundle directory under [repoDir]. */
     fun bundleDir(repoDir: File): File = repoDir.resolve(docsRoot)
@@ -100,10 +102,13 @@ data class OkfConfig(
         const val DEFAULT_BASE_REF = "main"
         const val DEFAULT_DRIFT_DAYS = 14
         const val MAX_DRIFT_DAYS = 3650
+        internal const val DOCS_REQUIRED_FOR = "docs_required_for"
+        private const val DOCS_REQUIRED_EXCEPT = "docs_required_except"
 
         private val KEYS = setOf(
             "schema_version", "repo", "docs_root", "index_command", "external_repos", "ref_extensions", "source_roots", "hub_repo",
             "satellites", "index_language", "adr_readme_link", "base_ref", "extra_types", "drift_days",
+            DOCS_REQUIRED_FOR, DOCS_REQUIRED_EXCEPT,
         )
         private val SATELLITE_KEYS = listOf("repo", "description", "index")
 
@@ -175,6 +180,11 @@ data class OkfConfig(
             val baseRef = string(data, "base_ref")?.also(::baseRef) ?: DEFAULT_BASE_REF
             val extraTypes = strings(data, "extra_types").onEach(::extraType)
             val driftDays = driftDays(data, satellites)
+            val docsRequiredFor = globs(data, DOCS_REQUIRED_FOR, docsRoot)
+            if (docsRequiredFor.isEmpty() && data.containsKey(DOCS_REQUIRED_EXCEPT)) {
+                throw OkfConfigException("$FILE_NAME: `$DOCS_REQUIRED_EXCEPT` is only allowed together with a non-empty `$DOCS_REQUIRED_FOR`")
+            }
+            val docsRequiredExcept = globs(data, DOCS_REQUIRED_EXCEPT, docsRoot)
             return OkfConfig(
                 repo = repo,
                 docsRoot = docsRoot,
@@ -189,6 +199,8 @@ data class OkfConfig(
                 baseRef = baseRef,
                 extraTypes = extraTypes.distinct(),
                 driftDays = driftDays,
+                docsRequiredFor = docsRequiredFor,
+                docsRequiredExcept = docsRequiredExcept,
             )
         }
 
@@ -326,6 +338,21 @@ data class OkfConfig(
                 entry.trim()
             }
         }
+
+        private fun globs(data: Map<*, *>, key: String, docsRoot: String): List<String> =
+            try {
+                strings(data, key).onEach { entry ->
+                    val reason = OkfCodePaths.pathProblem(entry, docsRoot) ?: try {
+                        OkfGlob.compile(entry)
+                        null
+                    } catch (e: IllegalArgumentException) {
+                        "is not a valid glob: ${e.message}"
+                    }
+                    if (reason != null) throw OkfConfigException("$FILE_NAME: $key entry '$entry' $reason")
+                }.distinct()
+            } catch (e: OkfConfigException) {
+                throw OkfConfigException(OkfRefChecker.printable(e.message.orEmpty()))
+            }
 
         /**
          * The `index_command` is written into an HTML comment (the generated marker), an inline code span

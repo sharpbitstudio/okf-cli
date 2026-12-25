@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: "okf CLI reference"
-description: "The okf CLI (commands, options, exit codes), the okf.yaml schema, the bundle rules the tool enforces in multi-repo setups, how the rules of OKF 0.2 and 0.3 bundles differ and how to move a bundle to 0.3, the hub's cross-repo check (xcheck), starting a bundle and writing the launcher (init, wrapper), how to run the tool, and the compatibility contract."
+description: "The okf CLI (commands, options, exit codes), the okf.yaml schema, the rule for code that needs a document (docs_required_for), the bundle rules the tool enforces in multi-repo setups, how the rules of OKF 0.2 and 0.3 bundles differ and how to move a bundle to 0.3, the hub's cross-repo check (xcheck), starting a bundle and writing the launcher (init, wrapper), how to run the tool, and the compatibility contract."
 tags: [okf, cli, okf-yaml, okf-version, satellite-note, xcheck, init, wrapper, compatibility, reference]
 code_paths: ["src/main/kotlin/com/sharpbitstudio/okf/**"]
 ---
@@ -15,7 +15,9 @@ okf-cli builds one CLI, `okf`, for OKF (Open Knowledge Format) docs bundles, v0.
 - `okf check` validates frontmatter (incl. `code_paths` globs), the freshness of the generated indexes
   and the code references in document bodies (against `git ls-files`);
 - `okf impact` reports documents whose `code_paths` match code changed since the merge-base with a base
-  ref and that were neither updated nor acknowledged by a `Docs-Impact:` commit trailer.
+  ref and that were neither updated nor acknowledged by a `Docs-Impact:` commit trailer. With `docs_required_for` in
+  `okf.yaml`, it also reports changed code that no document covers
+  ([Code that needs a document](#code-that-needs-a-document)).
 
 A fourth command, `okf xcheck`, runs in the hub and checks the hub and its satellites together
 ([Cross-repo check](#cross-repo-check-xcheck)). `okf version` prints `okf-cli <version>`. `okf init` starts a
@@ -73,9 +75,10 @@ launcher (nothing written) or a failed write.
 Info lines and annotations go to stdout, warnings and failures to stderr. Under GitHub Actions
 (`GITHUB_ACTIONS=true`) the code-reference findings of `check` and the findings of `impact` are also printed as
 `::warning` / `::error` workflow commands, GitHub's annotation format: a code-reference finding names the file and
-the line of the reference, an impact finding the document it names and line 1. An impact finding about a commit
-trailer names no file, nor does the warning that the base or merge-base cannot be found (printed without
-`--impact-strict`; with it, that case fails without an annotation).
+the line of the reference, an impact finding the document it is about and line 1, or, for code without a document, the
+first of the files and line 1. An impact finding about a commit trailer names no file, nor does the warning that the
+base or merge-base cannot be found (printed without `--impact-strict`; with it, that case fails without an
+annotation).
 
 ```bash
 java -jar okf-cli-<version>-all.jar check --repo=. --strict --refs-strict --code-paths-required
@@ -106,6 +109,8 @@ Every command:
 - ``OKF INFO: N <kinds> have no `code_paths`; --code-paths-required makes them failures.`` on stdout, without
   `--code-paths-required`; `<kinds>` is `Accepted/Resolved ADRs / Feature Records`, `Satellite Notes`, or both
   joined by ` / `;
+- `OKF INFO: U of F files under docs_required_for have no document; okf impact asks for one when such a file changes.`
+  on stdout, with `docs_required_for`, when `U` is not 0; never a warning or a problem, whatever the options;
 - on failure, one block on stderr (exit `1`): `okf check found N problem(s):`, then one line `  - <problem>` per
   problem;
 - otherwise one summary line on stdout, without or with code-reference warnings:
@@ -118,8 +123,11 @@ Every command:
 
 - one line per impacted document: `[updated] <doc> <- <files>` and `[acknowledged: <sha7>] <doc> <- <files>` on
   stdout, `[NOT UPDATED] <doc> <- <files>` on stderr; `<files>` lists at most three files, then `(+N more)`;
-- without `--impact-strict`: `OKF IMPACT WARNING: <finding>` on stderr (under GitHub Actions only for findings
-  without a document), then `OKF IMPACT: N finding(s); --impact-strict fails on them.`;
+- with `docs_required_for`, `[no document, acknowledged: <sha7>] <files>` on stdout for the acknowledged files without a
+  document. A file is listed once, under the newest trailer commit that could see one of its changes; only commits that
+  get a file have a line, newest first;
+- without `--impact-strict`: `OKF IMPACT WARNING: <finding>` on stderr (under GitHub Actions only for findings that are
+  not about a document), then `OKF IMPACT: N finding(s); --impact-strict fails on them.`;
 - with `--impact-strict` and findings, one block on stderr (exit `1`): `okf impact found N problem(s):`, then one
   line `  - <finding>` per finding, and no summary line;
 - otherwise one summary line on stdout, where `<against>` is `merge-base <sha7> with <base>`:
@@ -127,6 +135,9 @@ Every command:
   - `okf impact: 0 documents with code_paths — nothing to match (N changed files outside <docs_root>/ since <against>).`
   - `okf impact: N changed files outside <docs_root>/ since <against>; D documents with code_paths, I impacted (U updated, A acknowledged, X NOT UPDATED)`,
     then `; S deprecated skipped.` when documents with `code_paths` were skipped as `deprecated`, `.` otherwise;
+  - with `docs_required_for`, the third form also with 0 documents, and in it, before the `;` or `.` that follows the
+    counts, `; docs required for F files (C covered, K acknowledged, W WITHOUT A DOCUMENT)`: the changed files that need
+    a document, and how many of them a document covers, a trailer acknowledges, or neither;
 - `okf impact skipped: no base to compare against (--base='<value>').` on stdout when `--base` is empty or an
   all-zero SHA;
 - when the base or the merge-base cannot be found: `OKF IMPACT WARNING: <reason> — impact check skipped.` on
@@ -321,6 +332,8 @@ read as the text written, as in frontmatter.
 | `base_ref` | no | `main` | the branch `okf impact` compares against when `--base` is absent: the merge-base with `origin/<base_ref>`, or with `<base_ref>` when that remote-tracking ref does not exist (resolved as `git rev-parse` resolves it, so a tag or a commit of that spelling also matches). A branch name without the remote: parts of ASCII letters, digits, `.`, `_` or `-` joined by `/`, each starting with a letter, digit or `_` and not ending with `.` or `.lock`, without `..`; not `HEAD` or a name without `/` ending in `_HEAD` (git reserves those, such as `FETCH_HEAD` and `ORIG_HEAD`), compared ignoring case; quote a name that YAML would read as a number, a boolean or null |
 | `extra_types` | no | `[]` | document types added to the built-in ones ([Bundle rules](#bundle-rules)): a list of one-line names. An added type has no rules of its own (it is not an ADR, a Feature Record or a Satellite Note). A name equal to a built-in type, ignoring case, is an error; a repeated name counts once. The built-in types do not change within a major version, so an added name never collides later |
 | `drift_days` | no | `14` | hub only (an error in a repo without a non-empty `satellites`): after how many days, `1` to `3650`, `okf xcheck` reports drift between a Satellite Note and its hub record (check (d)). Write a plain decimal number, unquoted (YAML 1.1 reads forms such as a leading `0` as octal) |
+| `docs_required_for` | no | `[]` | globs of the code that needs a document ([Code that needs a document](#code-that-needs-a-document)), with the syntax and the path rules of `code_paths` ([authoring.md](authoring.md#code_paths)): from the repository root, `/`-separated, no `..`, no leading `./`, not in the docs root. A repeated glob counts once. Empty means the rule is off |
+| `docs_required_except` | no | `[]` | globs of the files that `docs_required_for` matches and that need no document, such as generated code; same rules. An error without a non-empty `docs_required_for` |
 
 A key unknown to the jar is an error. In a federation, a repo checked by the hub's `okf xcheck` may use a new
 key only once the hub's tool version knows it, because `xcheck` parses every satellite's `okf.yaml` with the
@@ -349,6 +362,36 @@ satellites:
     description: Web app
     index: https://github.com/example-org/plaza-web-app/blob/main/docs/index.md
 ```
+
+### Code that needs a document
+
+With `docs_required_for`, code needs a document that describes it. A file is in scope when a glob of `docs_required_for`
+matches it, none of `docs_required_except` does, it lies outside the docs root, and it is a file in the work tree,
+tracked or untracked and not ignored. A document covers the file when its `code_paths` match it and the document counts:
+it is not `draft` or `deprecated`, not an ADR, a Plan or a Risk Register, and it has a title, a description and text
+([the conditions](authoring.md#which-documents-count)).
+
+`okf impact` looks at the changed files in scope that no document covers:
+
+| File | Result |
+|---|---|
+| not in the merge-base: added, moved to a new path, or untracked | a finding; a trailer does not help |
+| changed, and acknowledged by a `Docs-Impact: undocumented — <reason>` trailer | listed as acknowledged |
+| changed, otherwise | a finding |
+
+There is one finding per directory and kind (new files, changed files, and changed files of which a trailer saw only a
+part of the changes, by trailer), such as
+``src/pay/: 2 new files that no document covers (Card.kt, Cash.kt) — add them to the `code_paths` of the document that describes them, or write one``.
+It also names up to three documents that match the files but do not count, each with the reason:
+``; `docs/adr/ADR-007-pay.md` matches but does not count: type is ADR``. Control characters and line separators in
+these names are shown as `\uNNNN`. The findings are failures with `--impact-strict`, and they come after the ones about
+trailers and documents, which do not change.
+
+`okf check` reports a glob of `docs_required_for` that matches no file as a problem
+(`okf.yaml: docs_required_for '<glob>' matches no file in the repo`), since a renamed source directory would otherwise
+turn the rule off unseen; it does not report such a glob of `docs_required_except`. The files that have no document yet
+are only counted in an info line. `okf index` and `okf xcheck` do nothing with the two keys. What to do with a finding
+is in [authoring.md](authoring.md#code-that-needs-a-document).
 
 ## OKF versions
 

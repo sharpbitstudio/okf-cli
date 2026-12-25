@@ -1,9 +1,9 @@
 ---
 type: Guide
 title: "Writing documents for the okf checks"
-description: "How to write documents that okf check and okf impact accept: the frontmatter, code_paths and its glob syntax, code references in the body and how to opt a line out, Docs-Impact commit trailers (grammar, document IDs, which commits a trailer covers), and the steps for a first document and for ADRs. Read it before writing or changing a document, or when okf check or okf impact reports a finding about one."
+description: "How to write documents that okf check and okf impact accept: the frontmatter, code_paths and its glob syntax, code references in the body and how to opt a line out, Docs-Impact commit trailers (grammar, document IDs, which commits a trailer covers), code that needs a document (docs_required_for: which documents count, what to do with a finding), and the steps for a first document and for ADRs. Read it before writing or changing a document, or when okf check or okf impact reports a finding about one."
 tags: [authoring, frontmatter, code-paths, globs, code-references, docs-impact, adr]
-code_paths: ["src/main/kotlin/com/sharpbitstudio/okf/OkfBundle.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfCodePaths.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfCoreSchema.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfFrontmatter.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfGit.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfGlob.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfImpact.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfMarkdown.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfRefChecker.kt", "src/main/kotlin/com/sharpbitstudio/okf/RepoIndex.kt"]
+code_paths: ["src/main/kotlin/com/sharpbitstudio/okf/OkfBundle.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfCodePaths.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfCoreSchema.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfCoverage.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfFrontmatter.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfGit.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfGlob.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfImpact.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfMarkdown.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfRefChecker.kt", "src/main/kotlin/com/sharpbitstudio/okf/RepoIndex.kt"]
 ---
 # Writing documents for the okf checks
 
@@ -334,14 +334,19 @@ left out (`Docs-Impact: billing`):
 
 - `Docs-Impact: none — <reason>` acknowledges every document. `none` stands alone, and its reason is required.
 - `Docs-Impact: <ID>, <ID> — <reason>` acknowledges the named documents. Empty items between commas are dropped.
+- `Docs-Impact: undocumented — <reason>` acknowledges changed files that no document covers, and no document. It exists
+  only with `docs_required_for` in `okf.yaml` ([Code that needs a document](#code-that-needs-a-document)); without it,
+  `undocumented` is a document ID like any other. `undocumented` stands alone, and its reason is required. A commit that
+  needs `none` or document IDs too carries two trailers. With `docs_required_for`, a document of that name
+  is acknowledged with its suffix: `Docs-Impact: undocumented.md — <reason>`.
 
-Either form covers only the changes its commit could see
+Each form covers only the changes its commit could see
 ([Which changes a trailer covers](#which-changes-a-trailer-covers)).
 
 The separator is an em dash or an en dash, with or without spaces around it, or a hyphen or two hyphens with a space
 on each side; a hyphen without spaces belongs to a name such as `build-release`. The first separator in the value
-counts. The reason is required with `none` and optional with document IDs; write one anyway. Document IDs and the ADR
-form are case-sensitive; the key `Docs-Impact` and the word `none` are not.
+counts. The reason is required with `none` and `undocumented`, and optional with document IDs; write one anyway.
+Document IDs and the ADR form are case-sensitive; the key `Docs-Impact` and the words `none` and `undocumented` are not.
 
 A document ID is one of:
 
@@ -380,20 +385,22 @@ document made in the merge commit itself counts only when no non-merge commit in
 update that is not committed yet covers everything.
 
 The commits that touched a file (code or document) are its non-merge commits in the range; only when there are
-none, the merge commits that touched it (an edit made while resolving a conflict). Both come from a path-limited
-`git log` of the range, so Git's history simplification applies. Whichever is newer, the document's latest update or
-its latest applicable trailer, decides whether the entry is listed as `[updated]` or `[acknowledged: <sha7>]`; when
-both are in the same commit, it is `[updated]`.
+none, the merge commits that touched it (an edit made while resolving a conflict). So an edit made only while
+resolving a merge is not seen when a non-merge commit in the range touched the same file: a trailer that covers that
+commit covers the file. Both come from a path-limited `git log` of the range, so Git's history simplification applies.
+Whichever is newer, the document's latest update or its latest applicable trailer, decides whether the entry is listed
+as `[updated]` or `[acknowledged: <sha7>]`; when both are in the same commit, it is `[updated]`.
 
 ### Invalid trailers
 
 A trailer that names no document, combines `none` with document IDs, gives `none` without a reason, or names an
-unknown or ambiguous document is a finding about its commit, not about a document; under GitHub Actions its
+unknown or ambiguous document (with `docs_required_for`, also one that combines `undocumented` with anything else or
+gives it without a reason) is a finding about its commit, not about a document; under GitHub Actions its
 annotation names no file. Without `--impact-strict` it is a warning; with it, it fails the check by itself, even when
 every document is covered. IDs are resolved against the bundle as it is now, so an unknown or ambiguous ID can also
-be fixed by adding or renaming a document. A trailer that is malformed in itself (no document, `none` with IDs,
-`none` without a reason) is not cleared by a later commit: reword that commit, for example with an interactive
-rebase, before it is merged.
+be fixed by adding or renaming a document. A trailer that is malformed in itself (no document, `none` or
+`undocumented` with other values or without a reason) is not cleared by a later commit: reword that commit, for
+example with an interactive rebase, before it is merged.
 
 ### Merges that write new commits
 
@@ -403,6 +410,70 @@ block (other trailers may follow it). With `impact-strict` at its default, the G
 warnings on `merge_group` events and on pushes to the default branch or to a merge-queue branch
 (`gh-readonly-queue/…`); a push to any other branch is strict unless Dependabot made it
 ([github-actions.md](github-actions.md#base-and-strictness)).
+
+## Code that needs a document
+
+A repository can require documents for its code with `docs_required_for` in `okf.yaml`
+([reference.md](reference.md#code-that-needs-a-document)):
+
+```yaml
+docs_required_for: ["**/src/main/**"]
+docs_required_except: ["**/package-info.java"]
+```
+
+`okf impact` then reports changed files in scope that no document covers. Files that did not change are never a finding;
+`okf check` only counts the ones without a document.
+
+### Which documents count
+
+A document covers a file when its `code_paths` match the file and all of these hold:
+
+1. Its `status` is not `deprecated` and not `draft`.
+2. It has a `type`, which is not `ADR`, `Plan` or `Risk Register`, and it is not named like an ADR
+   (`adr/ADR-NNN-<slug>.md`). These record a decision, an intention or a risk, not how the code works. Every other type
+   counts, the ones from `extra_types` included.
+3. `title` and `description` are strings with text. A number, `[]` or no value is not a title.
+4. Its body has text: a letter or a digit outside headings that start with `#` and outside HTML comments. What stands in
+   a fenced code block is text, its fence lines are not.
+
+A document that matches but fails a condition is named in the finding with the first condition it fails:
+``; `docs/pay.md` matches but does not count: status is draft``. A document whose frontmatter is invalid is not named;
+`okf check` reports it.
+
+### What to do with a finding
+
+- **A new file** needs a document: add it to the `code_paths` of the document that describes it, or write one. A trailer
+  does not help. A file is new when the merge-base does not have it at that path. So these are new too:
+  - a file that was renamed or moved, and each file that a split creates;
+  - a file that a revert restores, when it was deleted before the merge-base.
+
+  A glob for the whole directory in one guide, such as `src/main/java/com/example/billing/**`, covers all of these at
+  once, and later files as well.
+- **A changed file** that was there before needs a document or a trailer. Write the document when the change is a good
+  moment for it. For a small change, acknowledge it:
+
+  ```text
+  Fix a typo in the export header
+
+  Docs-Impact: undocumented — text only, the export has no guide yet
+  ```
+
+  The trailer covers what its commit could see, by the same rule as for documents
+  ([Which changes a trailer covers](#which-changes-a-trailer-covers)). When a file changed again after it, the finding
+  names the commit of the trailer, `acknowledged by commit <sha7> only for the changes it could see`; add a new trailer
+  in a later commit.
+
+`undocumented` and `none` do not replace each other: `none` is about documents that may be out of date, `undocumented`
+about files without one.
+
+Two cases to know:
+
+- A new file that the `code_paths` of a document already match, for example through a directory glob, is covered at once
+  when the document counts ([Which documents count](#which-documents-count)). Only the rule for documents applies then:
+  update the document, or acknowledge it with a trailer. When only documents that do not count match the file, such as
+  an ADR, there are two findings, one per rule: update or acknowledge that document, and give the file a document that
+  counts.
+- A document with `status: draft` does not count. Remove `status: draft` once the text describes the code as it is.
 
 ## ADRs
 

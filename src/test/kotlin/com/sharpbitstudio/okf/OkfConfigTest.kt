@@ -46,6 +46,7 @@ class OkfConfigTest {
         assertEquals(emptySet<String>(), config.externalRepos)
         assertEquals(emptyList<String>(), config.refExtensions)
         assertEquals(emptyList<String>(), config.sourceRoots)
+        assertEquals(emptyList<String>(), config.docsRequiredFor + config.docsRequiredExcept)
     }
 
     @Test
@@ -369,6 +370,20 @@ class OkfConfigTest {
     }
 
     @Test
+    fun `docs_required_for and docs_required_except are trimmed globs, a repeat counts once`() {
+        val config = OkfConfig.parse(
+            "schema_version: 1\nrepo: r\ndocs_required_for: [\" src/** \", \"*.{kt,kts}\", \"src/**\"]\ndocs_required_except: [\"a/**\", \"a/**\"]\n",
+        )
+        assertEquals(listOf("src/**", "*.{kt,kts}"), config.docsRequiredFor)
+        assertEquals(listOf("a/**"), config.docsRequiredExcept)
+        assertEquals(emptyList<String>(), OkfConfig.parse("schema_version: 1\nrepo: r\ndocs_required_for: []\n").docsRequiredFor)
+        assertEquals(
+            listOf("docs/**"),
+            OkfConfig.parse("schema_version: 1\nrepo: r\ndocs_root: documentation\ndocs_required_for: [\"docs/**\"]\n").docsRequiredFor,
+        )
+    }
+
+    @Test
     fun `schema_version is checked before unknown keys`() {
         assertEquals(
             "okf.yaml: unsupported schema_version 2 — this okf-cli supports 1",
@@ -380,7 +395,7 @@ class OkfConfigTest {
             configError("schema_version: \"1\"\nrepo: r\nbogus: 1\n"),
         )
         assertEquals(
-            "okf.yaml: unknown key(s) [bogus] — allowed: [adr_readme_link, base_ref, docs_root, drift_days, external_repos, extra_types, " +
+            "okf.yaml: unknown key(s) [bogus] — allowed: [adr_readme_link, base_ref, docs_required_except, docs_required_for, docs_root, drift_days, external_repos, extra_types, " +
                 "hub_repo, index_command, index_language, ref_extensions, repo, satellites, schema_version, source_roots]",
             configError("schema_version: 1\nrepo: r\nbogus: 1\n"),
         )

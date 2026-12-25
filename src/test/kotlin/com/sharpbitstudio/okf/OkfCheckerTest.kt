@@ -209,6 +209,22 @@ class OkfCheckerTest {
     }
 
     @Test
+    fun `docs_required_for is checked against the files of refs, and skipped without them`() {
+        bundle("guide.md" to "---\ntype: Guide\ntitle: T\ndescription: D\ncode_paths: [\"src/a/**\"]\n---\ntext\n")
+        val config = TestConfigs.SR.copy(docsRequiredFor = listOf("src/**", "x\ty/**"), docsRequiredExcept = listOf("src/gen/**"))
+        val files = listOf("src/a/A.kt", "src/b/B.kt", "src/gen/G.kt", "docs/guide.md")
+        val result = OkfChecker.check(root, config, strict = false, now = NOW, refs = OkfRefChecker(RepoIndex(files), "docs") { emptySet() })
+        assertEquals(listOf("okf.yaml: docs_required_for 'x\\u0009y/**' matches no file in the repo"), result.problems)
+        assertEquals(2, result.docsRequiredCount)
+        assertEquals(listOf("src/b/B.kt"), result.undocumented)
+
+        val withoutRefs = OkfChecker.check(root, config, strict = false, now = NOW)
+        assertEquals(emptyList<String>(), withoutRefs.problems)
+        assertEquals(0, withoutRefs.docsRequiredCount)
+        assertEquals(emptyList<String>(), withoutRefs.undocumented)
+    }
+
+    @Test
     fun `missing bundle-root index md is reported`() {
         bundle("guide.md" to "---\ntype: Guide\n---\n")
         root.resolve("index.md").delete()

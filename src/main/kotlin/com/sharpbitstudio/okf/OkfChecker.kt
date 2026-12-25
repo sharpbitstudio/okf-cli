@@ -10,7 +10,10 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeParseException
 
-/** Outcome of [OkfChecker.check]; paths are relative to the bundle root. */
+/**
+ * Outcome of [OkfChecker.check]; document paths are relative to the bundle root, the ones of [undocumented] to the
+ * repo root.
+ */
 data class OkfCheckResult(
     /** Failures (`path: reason`); in strict mode they include files without frontmatter. */
     val problems: List<String>,
@@ -31,6 +34,8 @@ data class OkfCheckResult(
      * [OkfChecker.CODE_PATHS_SATELLITE_NOTES] (a kind with nothing missing is absent).
      */
     val codePathsMissingByKind: Map<String, Int> = emptyMap(),
+    val docsRequiredCount: Int = 0,
+    val undocumented: List<String> = emptyList(),
 )
 
 /**
@@ -78,7 +83,7 @@ object OkfChecker {
     internal const val REPOS_KEY = "repos"
 
     /** Bundle-relative path of an ADR file; ADR identity is decided by this name, not by `type`. */
-    private val ADR_PATH = Regex("""${OkfIndexRenderer.ADR_DIR}/${OkfIndexRenderer.ADR_FILE.pattern}""")
+    internal val ADR_PATH = Regex("""${OkfIndexRenderer.ADR_DIR}/${OkfIndexRenderer.ADR_FILE.pattern}""")
 
     /**
      * In-place ADR amendment marker; group 1 is the date. Recognized forms: a `##`/`###` heading
@@ -184,6 +189,16 @@ object OkfChecker {
         }
         val refResult = refs?.check(refDocs) ?: RefCheckResult(emptyList(), 0)
         (if (refsStrict) problems else warnings).addAll(refResult.findings.map(RefFinding::toString))
+        var required = emptyList<String>()
+        var undocumented = emptyList<String>()
+        if (refs != null && config.docsRequiredFor.isNotEmpty()) {
+            val coverage = OkfCoverage(config.docsRequiredFor, config.docsRequiredExcept, refs.bundlePath, refDocs, version)
+            coverage.unmatched(refs.index.files).forEach {
+                problems += "${OkfConfig.FILE_NAME}: ${OkfConfig.DOCS_REQUIRED_FOR} '${printable(it)}' matches no file in the repo"
+            }
+            required = refs.index.files.filter(coverage::requiresDocument)
+            undocumented = required.filterNot(coverage::isCovered)
+        }
         return OkfCheckResult(
             problems,
             warnings,
@@ -193,6 +208,8 @@ object OkfChecker {
             refResult.checked,
             codePathsMissing.map { it.first },
             codePathsMissing.groupingBy { it.second }.eachCount(),
+            required.size,
+            undocumented,
         )
     }
 
