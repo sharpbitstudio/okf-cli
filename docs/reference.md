@@ -124,8 +124,8 @@ Every command:
 - one line per impacted document: `[updated] <doc> <- <files>` and `[acknowledged: <sha7>] <doc> <- <files>` on
   stdout, `[NOT UPDATED] <doc> <- <files>` on stderr; `<files>` lists at most three files, then `(+N more)`;
 - with `docs_required_for`, `[no document, acknowledged: <sha7>] <files>` on stdout for the acknowledged files without a
-  document. A file is listed once, under the newest trailer commit that could see one of its changes; only commits that
-  get a file have a line, newest first;
+  document. A file belongs to one line, that of the newest trailer commit that could see one of its changes, or of the
+  newest one when `git log` shows no commit for the file; only commits that get a file have a line, newest first;
 - without `--impact-strict`: `OKF IMPACT WARNING: <finding>` on stderr (under GitHub Actions only for findings that are
   not about a document), then `OKF IMPACT: N finding(s); --impact-strict fails on them.`;
 - with `--impact-strict` and findings, one block on stderr (exit `1`): `okf impact found N problem(s):`, then one
@@ -529,7 +529,7 @@ summarised in the [README](../README.md#okf-version); what differs by the declar
   adds `→ [ADR-NNN](<superseded_by>)` to the entry (a path that starts with `/` becomes `./<file>` in a 0.3 bundle), the
   number taken from the last `/`-separated part of the path, percent-decoded in a 0.3 bundle; when that part is not an
   ADR file name, the label is the path as written. `code_paths` is mandatory under `--code-paths-required` only for
-  `Accepted` and `Resolved`; `okf impact` skips documents whose `status` is `deprecated`.
+  `Accepted` and `Resolved`; `okf impact` asks for no update of a document whose `status` is `deprecated`.
 - **`Satellite Note`**: a note in a sibling repo that belongs to a feature whose record lives in the hub.
   `hub: features/<slug>` is required (slug: lowercase letters and digits, words joined by single hyphens,
   e.g. `hub: features/checkout`) and names the hub's Feature Record in the `Docs-Impact:` ID form.

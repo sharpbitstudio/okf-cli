@@ -135,6 +135,12 @@ class OkfCoverageTest {
             "text",
             "# Title\n\ntext\n",
             "- a",
+            "- #tag",
+            "-# x",
+            "1.# x",
+            "1234567890. # x",
+            "-     # indented code",
+            "    - # indented code",
             "> a",
             "| 1 |",
             "é",
@@ -170,6 +176,13 @@ class OkfCoverageTest {
             "# Title",
             "# Title #\n\n   ###### Six\n\n#\tTab",
             "> # Quoted title",
+            "- # A",
+            "1. ## B",
+            "> - # C",
+            "- > # D",
+            "- - # E",
+            "* # F\n+ # G\n123456789) # H",
+            "   -    # I\n-\t# J\n- >\t# K",
             "---\n>\n-\n***\n| |\n",
             "```\n```",
             "```kotlin\n```",
@@ -202,6 +215,7 @@ class OkfCoverageTest {
             "blanks" to " ".repeat(1 shl 20),
             "headings" to "# a\n".repeat(n),
             "a long heading" to "# $MIB",
+            "list markers before a heading" to "- 1. ".repeat(n) + "# a",
             "empty lines" to "\n".repeat(1 shl 20),
         )
         assertAll(
@@ -225,7 +239,6 @@ class OkfCoverageTest {
         version: OkfVersion = OkfVersion.V0_3,
     ) = OkfCoverage(requiredFor, requiredExcept, "docs", listOfNotNull(text?.let { RefDoc(path, it) }), version)
 
-    /** A document that covers [FILE]; a key whose value is `null` is left out. */
     private fun document(
         type: String? = "Guide",
         title: String? = "T",

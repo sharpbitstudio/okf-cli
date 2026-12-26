@@ -356,7 +356,8 @@ A document ID is one of:
 
 A `<docs_root>/` prefix and a `.md` suffix on an ID are ignored. An unknown or ambiguous ID is a finding; the other
 IDs of the trailer still count. The finding of a document that is not updated suggests a trailer with the ADR number
-for an ADR, and with the path in the docs root without `.md` for any other document.
+for an ADR, and with the path in the docs root without `.md` for any other document. One exception: with
+`docs_required_for`, a document named `undocumented` directly in the docs root keeps the suffix in it, as above.
 
 ```text
 Rename the cache key builder
@@ -388,6 +389,8 @@ The commits that touched a file (code or document) are its non-merge commits in 
 none, the merge commits that touched it (an edit made while resolving a conflict). So an edit made only while
 resolving a merge is not seen when a non-merge commit in the range touched the same file: a trailer that covers that
 commit covers the file. Both come from a path-limited `git log` of the range, so Git's history simplification applies.
+When that log shows no commit for a changed file that has no uncommitted change, any applicable trailer in the range
+covers the file, an `undocumented` one included.
 Whichever is newer, the document's latest update or its latest applicable trailer, decides whether the entry is listed
 as `[updated]` or `[acknowledged: <sha7>]`; when both are in the same commit, it is `[updated]`.
 
@@ -433,8 +436,9 @@ A document covers a file when its `code_paths` match the file and all of these h
    (`adr/ADR-NNN-<slug>.md`). These record a decision, an intention or a risk, not how the code works. Every other type
    counts, the ones from `extra_types` included.
 3. `title` and `description` are strings with text. A number, `[]` or no value is not a title.
-4. Its body has text: a letter or a digit outside headings that start with `#` and outside HTML comments. What stands in
-   a fenced code block is text, its fence lines are not.
+4. Its body has text: a letter or a digit outside headings that start with `#` (in lists and quotes too) and outside
+   HTML comments. What stands in a fenced code block is text, its fence lines are not. A comment that is never closed
+   runs to the end of the body, also when its `<!--` stands in a code span.
 
 A document that matches but fails a condition is named in the finding with the first condition it fails:
 ``; `docs/pay.md` matches but does not count: status is draft``. A document whose frontmatter is invalid is not named;
@@ -471,8 +475,10 @@ Two cases to know:
 - A new file that the `code_paths` of a document already match, for example through a directory glob, is covered at once
   when the document counts ([Which documents count](#which-documents-count)). Only the rule for documents applies then:
   update the document, or acknowledge it with a trailer. When only documents that do not count match the file, such as
-  an ADR, there are two findings, one per rule: update or acknowledge that document, and give the file a document that
-  counts.
+  an ADR, the file still needs a document that counts. The two rules are independent: a matching document that does not
+  count gets a finding of its own only when it takes part ([`Docs-Impact` trailers](#docs-impact-trailers)) and its
+  updates and trailers do not cover every change ([Which changes a trailer covers](#which-changes-a-trailer-covers)).
+  An ADR added in the same commit as the file counts as updated, and a deprecated document takes no part.
 - A document with `status: draft` does not count. Remove `status: draft` once the text describes the code as it is.
 
 ## ADRs
@@ -512,4 +518,5 @@ part of the original decision and needs neither.
 `superseded_by: ./ADR-NNN-<slug>.md`, the new file relative to the old one; `/adr/ADR-NNN-<slug>.md`, from the bundle
 root, is accepted too, but not in a 0.2 bundle ([reference.md](reference.md#superseded_by)). Run the index command,
 which lists the old ADR under `Superseded / Deprecated` with a link to the new one, and commit both ADRs and the index.
-From then on `okf impact` skips the old ADR, since its `status` is `deprecated`.
+From then on `okf impact` does not ask for an update of the old ADR, since its `status` is `deprecated`. With
+`docs_required_for`, a finding about a file without a document can still name it as one that matches but does not count.

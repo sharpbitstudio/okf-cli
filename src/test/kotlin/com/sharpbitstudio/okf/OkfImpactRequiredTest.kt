@@ -91,7 +91,6 @@ class OkfImpactRequiredTest {
 
     @Test
     fun `parallel trailers cover a file only together, the newest one that saw a change names it`() {
-        // C1 and C2 are parallel, C3 merges them.
         fun result(vararg trailers: String) = evaluate(
             changed = listOf("src/a/Both.kt", "src/a/First.kt"),
             commits = listOf(C3, C2, C1).map { commit(it, if (it in trailers) "x\n\nDocs-Impact: undocumented — y" else "x") },
@@ -152,7 +151,7 @@ class OkfImpactRequiredTest {
 
         fun expected(message: String) = listOf("commit 1111111: `Docs-Impact: $message", "not updated", changed("src/a/", "Old.kt"))
 
-        val reason = "`undocumented` requires a reason (`Docs-Impact: undocumented — <why it needs no document>`)"
+        val reason = "`undocumented` requires a reason (`Docs-Impact: undocumented — <why>`)"
         assertEquals(expected("undocumented`: $reason"), findings("undocumented"))
         assertEquals(expected("Undocumented —`: $reason"), findings("Undocumented —"))
         listOf("undocumented, doc — x", "doc, undocumented", "undocumented, none — x", "none, undocumented — x").forEach {
@@ -248,7 +247,7 @@ class OkfImpactRequiredTest {
         assertEquals(
             listOf(
                 "commit 1111111: `Docs-Impact: undocumented`: `undocumented` requires a reason " +
-                    "(`Docs-Impact: undocumented — <why it needs no document>`)",
+                    "(`Docs-Impact: undocumented — <why>`)",
                 "docs/adr/ADR-007-x.md: not updated although code it covers changed (src/a/New.kt, src/a/Other.kt) — update it (a `verified.at` " +
                     "bump counts once the content is re-checked) or add a commit trailer `Docs-Impact: ADR-007 — <why it stays valid>`",
                 "src/a/: 2 new files that no document covers (New.kt, Other.kt) — add them to the `code_paths` of the document that " +

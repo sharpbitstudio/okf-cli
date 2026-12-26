@@ -24,6 +24,8 @@ object OkfMarkdown {
     /** One block-quote container level: up to 3 spaces of indent, `>`, one optional space. */
     private val QUOTE_LEVEL = Regex(""" {0,3}> ?""")
 
+    private val QUOTE_OR_LIST_MARKER = Regex(""" {0,3}(?:>[ \t]?|(?:[-*+]|[0-9]{1,9}[.)])[ \t])""")
+
     private val ATX_HEADING = Regex("""^ {0,3}#{1,6}(?![^ \t])""")
 
     private val SETEXT_UNDERLINE = Regex(""" {0,3}(?:=+|-+)[ \t]*""")
@@ -99,7 +101,11 @@ object OkfMarkdown {
         }
     }
 
-    internal fun isAtxHeading(line: String): Boolean = ATX_HEADING.containsMatchIn(unquote(line).second)
+    internal fun isAtxHeading(line: String): Boolean {
+        var at = 0
+        while (true) at = QUOTE_OR_LIST_MARKER.matchAt(line, at)?.range?.last?.plus(1) ?: break
+        return ATX_HEADING.containsMatchIn(line.substring(at))
+    }
 
     /**
      * Inline code spans on one line (opening and closing backtick runs of equal length, as in

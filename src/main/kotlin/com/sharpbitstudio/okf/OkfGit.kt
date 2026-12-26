@@ -9,8 +9,8 @@ import java.nio.file.Path
  * The only place the OKF tooling runs external processes.
  */
 object OkfGit {
-    /** What differs from a commit: [all] paths; [added], in the work tree but not in the commit; [existing], in the work tree. */
-    data class Changes(val all: Set<String>, val added: Set<String>, val existing: Set<String>)
+    /** What differs from a commit: [all] paths; [inWorkTree], the ones in the work tree; [added], those of them not in the commit. */
+    data class Changes(val all: Set<String>, val added: Set<String>, val inWorkTree: Set<String>)
 
     /**
      * Environment removed from every git call (plus `GIT_TRACE*`): repo selection, injected config, and the pathspec
@@ -191,7 +191,7 @@ object OkfGit {
         return Changes(
             all = (diff.map { it.second } + untracked).toSortedSet(),
             added = (diff.filter { it.first == "A" }.map { it.second } + (untracked - deleted)).toSortedSet(),
-            existing = (diff.filter { it.first != "D" }.map { it.second } + untracked).toSortedSet(),
+            inWorkTree = (diff.filter { it.first != "D" }.map { it.second } + untracked).toSortedSet(),
         )
     }
 
