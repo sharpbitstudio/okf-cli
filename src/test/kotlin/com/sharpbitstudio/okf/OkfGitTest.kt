@@ -296,9 +296,9 @@ class OkfGitTest {
         repo.resolve("Untracked.kt").writeText("x\n")
 
         val added = setOf("dir/Moved.kt", "Case.kt", "Größe ü.kt", "Staged.kt", "Untracked.kt")
-        val existing = added + setOf("Changed.kt", "Recreated.kt", "Unindexed.kt")
-        val all = existing + setOf("Moved.kt", "case.kt", "Deleted.kt", "DeletedInTree.kt")
-        assertEquals(OkfGit.Changes(all, added, existing), OkfGit.changes(repo, base))
+        val inWorkTree = added + setOf("Changed.kt", "Recreated.kt", "Unindexed.kt")
+        val all = inWorkTree + setOf("Moved.kt", "case.kt", "Deleted.kt", "DeletedInTree.kt")
+        assertEquals(OkfGit.Changes(all, added, inWorkTree), OkfGit.changes(repo, base))
         assertEquals(all, OkfGit.changedFiles(repo, base))
         assertEquals(all.sorted(), OkfGit.changedFiles(repo, base).toList())
     }

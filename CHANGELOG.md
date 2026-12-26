@@ -12,9 +12,9 @@
   matches no file as a problem. `docs/authoring.md`, "Code that needs a document", has the rules.
 
   Without the keys the output does not change, except that the message about an unknown `okf.yaml` key lists the two new
-  names; `undocumented` in a trailer is then still a document ID. Earlier versions reject the keys (exit `2`). In a
-  federation, a satellite may use them only once the version the hub pins knows them; `okf xcheck` does nothing else
-  with them.
+  names and the usage text mentions the rule; `undocumented` in a trailer is then still a document ID. Earlier versions
+  reject the keys (exit `2`). In a federation, a satellite may use them only once the version the hub pins knows them;
+  `okf xcheck` does nothing else with them.
 - Fix: a line with very many block-quote markers (`>`) in a document or a commit message is read in linear time. On a
   document with one line of 1,048,576 of them, `okf check` took over a minute.
 - Kotlin API: `OkfConfig`, `OkfCheckResult`, `ImpactResult`, `ImpactFinding` and `OkfImpact.evaluate` have new last

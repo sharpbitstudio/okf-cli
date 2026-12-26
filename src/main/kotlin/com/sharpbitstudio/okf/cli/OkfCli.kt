@@ -293,7 +293,7 @@ class OkfCli(
         return DocsRequired(
             OkfCoverage(config.docsRequiredFor, config.docsRequiredExcept, bundlePath, docs, version),
             files(changes.added),
-            files(changes.existing),
+            files(changes.inWorkTree),
         )
     }
 
@@ -404,7 +404,8 @@ class OkfCli(
             |            (each only when its directory exists; an unchanged index is not rewritten); in the hub
             |            also the Repos section of <docs_root>/index.md from okf.yaml satellites
             |  check     validate frontmatter, generated indexes and code references in doc bodies
-            |  impact    report docs whose code_paths match changed code but were neither updated nor acknowledged
+            |  impact    report docs whose code_paths match changed code but were neither updated nor acknowledged;
+            |            with docs_required_for in okf.yaml, also changed code that no document covers
             |  xcheck    check the hub and its satellites together (run in the hub): cross-repo code references,
             |            hub:/repos: links, drift of hub records, satellite index URLs
             |  version   print the tool version

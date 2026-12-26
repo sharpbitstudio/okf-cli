@@ -29,8 +29,8 @@ data class ImpactFinding(val doc: String?, val message: String, val file: String
     override fun toString() = if (doc == null) message else "$doc: $message"
 }
 
-/** Turns on the rule for code that needs a document: [existing] are the changed files in the work tree, [added] the new ones. */
-class DocsRequired(val coverage: OkfCoverage, val added: Set<String>, val existing: Set<String>)
+/** Turns on the rule for code that needs a document: [inWorkTree] are the changed files in the work tree, [added] the new ones. */
+class DocsRequired(val coverage: OkfCoverage, val added: Set<String>, val inWorkTree: Set<String>)
 
 data class AcknowledgedFiles(val commit: String, val files: List<String>) {
     fun line(): String = OkfRefChecker.printable("[no document, acknowledged: ${commit.take(7)}] ${OkfImpact.fileList(files)}")
@@ -200,7 +200,7 @@ object OkfImpact {
         history: History,
         findings: MutableList<ImpactFinding>,
     ): DocsRequiredResult {
-        val files = (required.added + required.existing).filter(required.coverage::requiresDocument).sorted()
+        val files = (required.added + required.inWorkTree).filter(required.coverage::requiresDocument).sorted()
         val (covered, uncovered) = files.partition(required.coverage::isCovered)
         val acknowledged = mutableListOf<Pair<String, String>>()
         val undocumented = mutableListOf<Pair<Group, String>>()
@@ -323,7 +323,7 @@ object OkfImpact {
                     reason.isEmpty() -> findings += ImpactFinding(
                         null,
                         OkfRefChecker.printable(
-                            "$at: `$UNDOCUMENTED` requires a reason (`$TRAILER: $UNDOCUMENTED — <why it needs no document>`)",
+                            "$at: `$UNDOCUMENTED` requires a reason (`$TRAILER: $UNDOCUMENTED — <why>`)",
                         ),
                     )
                     else -> undocumented = true

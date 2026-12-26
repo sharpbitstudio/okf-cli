@@ -64,7 +64,8 @@ class OkfCliMessagesTest {
                 "            (each only when its directory exists; an unchanged index is not rewritten); in the hub\n" +
                 "            also the Repos section of <docs_root>/index.md from okf.yaml satellites\n" +
                 "  check     validate frontmatter, generated indexes and code references in doc bodies\n" +
-                "  impact    report docs whose code_paths match changed code but were neither updated nor acknowledged\n" +
+                "  impact    report docs whose code_paths match changed code but were neither updated nor acknowledged;\n" +
+                "            with docs_required_for in okf.yaml, also changed code that no document covers\n" +
                 "  xcheck    check the hub and its satellites together (run in the hub): cross-repo code references,\n" +
                 "            hub:/repos: links, drift of hub records, satellite index URLs\n" +
                 "  version   print the tool version\n" +
