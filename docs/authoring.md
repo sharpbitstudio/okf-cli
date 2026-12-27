@@ -427,6 +427,9 @@ docs_required_except: ["**/package-info.java"]
 `okf impact` then reports changed files in scope that no document covers. Files that did not change are never a finding;
 `okf check` only counts the ones without a document.
 
+The keys need okf-cli 1.2.0 or later (`./okfw --update 1.2.0`). In a federation, update the hub first: an older hub
+rejects the `okf.yaml` of a repository that uses them.
+
 ### Which documents count
 
 A document covers a file when its `code_paths` match the file and all of these hold:
