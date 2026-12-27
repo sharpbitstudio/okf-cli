@@ -365,7 +365,8 @@ satellites:
 
 ### Code that needs a document
 
-With `docs_required_for`, code needs a document that describes it. A file is in scope when a glob of `docs_required_for`
+With `docs_required_for`, code needs a document that describes it. The rule and its two keys need okf-cli 1.2.0 or
+later; an earlier version rejects the keys as unknown. A file is in scope when a glob of `docs_required_for`
 matches it, none of `docs_required_except` does, it lies outside the docs root, and it is a file in the work tree,
 tracked or untracked and not ignored. A document covers the file when its `code_paths` match it and the document counts:
 it is not `draft` or `deprecated`, not an ADR, a Plan or a Risk Register, and it has a title, a description and text
