@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 — 2026-12-27
+
+A repository can now require documents for its code: with the new optional key `docs_required_for` in `okf.yaml`,
+`okf impact` also reports new and changed files that no document covers; `docs_required_except` names exceptions.
+There are no new command-line flags. Without the two keys, for a hub also without them in its satellites, the
+findings, exit codes and generated indexes are the same as in 1.1.0; two texts differ, which the first entry names. A
+repository takes the release with `./okfw --update 1.2.0`; the launcher is the same as in every release since 1.0.0,
+so in a repository set up with one of them only the pin file changes. The GitHub Actions are the same as in 1.0.1,
+1.0.2 and 1.1.0, so a workflow needs no new `uses:` reference; the xcheck action runs the version the hub pins. Code
+that uses the jar as a Kotlin library has to be compiled again.
 
 - New optional `okf.yaml` keys `docs_required_for` and `docs_required_except`: globs of the code that needs a document,
   and of the files in it that do not. `okf impact` then also looks at changed files that no document covers with its
