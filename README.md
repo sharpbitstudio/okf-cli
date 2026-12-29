@@ -15,6 +15,8 @@ first published by Google Cloud for knowledge bundles: a directory of Markdown d
 - `okf impact` reports documents whose `code_paths` match code changed since the merge-base with a base ref and
   that were neither updated nor acknowledged by a `Docs-Impact:` commit trailer. With `docs_required_for` in
   `okf.yaml`, it also reports new and changed code that no document covers.
+- `okf undocumented` lists the files under `docs_required_for` that no document covers.
+- `okf docs <path>...` lists the documents whose `code_paths` match a file, or each file under a directory.
 - `okf xcheck` runs in a hub repo and checks the hub and its satellite repos together: cross-repo code
   references, `hub:` / `repos:` links, drift between satellite notes and hub records, satellite index URLs.
 - `okf version` prints `okf-cli <version>`.
@@ -133,11 +135,12 @@ hint; it must be one line. All `okf.yaml` keys and their rules are in [`docs/ref
 
 `0` OK; `1` findings that fail under the given strictness, or the command could not complete (for example
 broken frontmatter for `index`, or git not runnable); `2` a usage, `--repo` or `okf.yaml` error. Info lines go
-to stdout, warnings and failures to stderr. Under GitHub Actions (`GITHUB_ACTIONS=true`) the code-reference
-findings of `check` and the findings of `impact` are also printed as `::warning` / `::error` workflow commands,
-GitHub's annotation format: a code-reference finding names the file and the line of the reference, an impact finding
-line 1 of the document it is about or, for code without a document, of the first such file; an impact finding about a
-commit trailer names no file (details in [`docs/reference.md`](docs/reference.md#cli)).
+to stdout, warnings and failures to stderr, as does the summary of `undocumented`. Under GitHub Actions
+(`GITHUB_ACTIONS=true`) the code-reference findings of `check` and the findings of `impact` are also printed as
+`::warning` / `::error` workflow commands, GitHub's annotation format: a code-reference finding names the file and the
+line of the reference, an impact finding line 1 of the document it is about or, for code without a document, of the
+first such file; an impact finding about a commit trailer names no file (details in
+[`docs/reference.md`](docs/reference.md#cli)).
 
 ## Documentation
 

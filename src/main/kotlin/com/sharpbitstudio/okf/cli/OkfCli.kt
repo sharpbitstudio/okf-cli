@@ -17,6 +17,7 @@ import com.sharpbitstudio.okf.OkfGithubActions
 import com.sharpbitstudio.okf.OkfImpact
 import com.sharpbitstudio.okf.OkfIndexRenderer
 import com.sharpbitstudio.okf.OkfRefChecker
+import com.sharpbitstudio.okf.OkfRefChecker.Companion.printable
 import com.sharpbitstudio.okf.OkfVersion
 import com.sharpbitstudio.okf.OkfXcheck
 import com.sharpbitstudio.okf.RefDoc
@@ -31,10 +32,12 @@ import java.util.Properties
 /**
  * The `okf` command line: `index` regenerates the bundle's sub-indexes, `check` validates the bundle
  * ([OkfChecker] + [OkfRefChecker]), `impact` reports docs made stale by code changes ([OkfImpact]),
+ * `undocumented` lists the code without a document and `docs` the documents of a file ([OkfCoverage]),
  * `xcheck` checks the hub and its satellites together ([OkfXcheck]), `init` writes `okf.yaml` and the bundle root for a
  * new bundle ([OkfInit]), `wrapper` writes or refreshes the launcher `okfw` ([OkfWrapper]).
  * Console lines and GitHub Actions annotations are part of the output contract: info lines
- * and annotations on [out], warnings and failures on [err]. Exit codes: [EXIT_OK], [EXIT_FINDINGS]
+ * and annotations on [out], warnings and failures on [err]; the summary of `undocumented` goes to [err] too, so that
+ * [out] holds only the list. Exit codes: [EXIT_OK], [EXIT_FINDINGS]
  * (findings that fail under the given strictness, or an operation that cannot complete — broken
  * frontmatter for the index, git not runnable), [EXIT_USAGE] (bad command line or `okf.yaml`).
  */
@@ -86,6 +89,8 @@ class OkfCli(
                 Command.INDEX -> index(bundle, config)
                 Command.CHECK -> check(parsed, bundle, config)
                 Command.IMPACT -> impact(parsed, bundle, config)
+                Command.UNDOCUMENTED -> undocumented(parsed, bundle, config)
+                Command.DOCS -> docs(parsed, bundle, config)
                 Command.XCHECK -> xcheck(parsed, config)
                 Command.VERSION, Command.INIT, Command.WRAPPER -> error("handled above")
             }
@@ -220,7 +225,7 @@ class OkfCli(
      */
     private fun impact(args: CliArgs, bundle: File, config: OkfConfig): Int {
         val repo = args.repo
-        val bundlePath = bundle.relativeTo(repo).invariantSeparatorsPath
+        val bundlePath = bundlePath(repo, bundle)
         val strict = args.impactStrict
 
         val requested = args.base
@@ -235,9 +240,7 @@ class OkfCli(
             ?: return impactUnavailable(strict, "no merge-base between '$baseRef' and HEAD (shallow clone? CI needs fetch-depth: 0)")
 
         val version = OkfBundle.version(bundle)
-        val docs = OkfBundle.markdownFiles(bundle, version)
-            .filter { it.file.name !in OkfFrontmatter.RESERVED }
-            .map { (path, file) -> RefDoc(path, file.readText(Charsets.UTF_8)) }
+        val docs = documents(bundle, version)
         val changes = OkfGit.changes(repo, mergeBase)
         val changed = changes.all
         val commits = OkfGit.commits(repo, "$mergeBase..HEAD")
@@ -279,6 +282,102 @@ class OkfCli(
         )
         return EXIT_OK
     }
+
+    private fun documents(bundle: File, version: OkfVersion, read: (File) -> String = { it.readText(Charsets.UTF_8) }): List<RefDoc> =
+        OkfBundle.markdownFiles(bundle, version)
+            .filter { it.file.name !in OkfFrontmatter.RESERVED }
+            .map { (path, file) -> RefDoc(path, read(file)) }
+
+    private fun undocumented(args: CliArgs, bundle: File, config: OkfConfig): Int {
+        if (config.docsRequiredFor.isEmpty()) throw OkfConfigException("okf.yaml has no docs_required_for")
+        val coverage = coverage(args.repo, bundle, config)
+        val files = files(args.repo)
+        val required = files.filter(coverage::requiresDocument)
+        val undocumented = required.filterNot(coverage::isCovered)
+        undocumented.forEach { listLine(printable(it)) }
+        val problems = coverage.unmatchedProblems(files)
+        if (problems.isNotEmpty()) {
+            throw Failure("okf undocumented found ${problems.size} problem(s):\n" + problems.joinToString("\n") { "  - $it" })
+        }
+        err.println("okf undocumented: ${undocumented.size} of ${required.size} files under docs_required_for have no document.")
+        return EXIT_OK
+    }
+
+    private fun docs(args: CliArgs, bundle: File, config: OkfConfig): Int {
+        val repo = args.repo
+        val repoPaths = RepoPaths(repo)
+        val paths = args.paths.map(repoPaths::relative)
+        val coverage = coverage(repo, bundle, config)
+        val files = files(repo)
+        val bundlePath = bundlePath(repo, bundle)
+        fun inBundle(path: String) = path == bundlePath || path.startsWith("$bundlePath/")
+
+        val entries = sortedMapOf<String, List<String>>()
+        paths.forEach { path ->
+            when {
+                inBundle(path) -> entries[path] = listOf("in the docs bundle")
+                path in files -> entries[path] = documentLines(coverage, path)
+                else -> {
+                    val below = files.filter { (path.isEmpty() || it.startsWith("$path/")) && !inBundle(it) }
+                    below.forEach { entries[it] = documentLines(coverage, it) }
+                    if (below.isEmpty()) {
+                        when (repoPaths.kind(path)) {
+                            RepoPaths.Kind.DIRECTORY -> entries[path.ifEmpty { "." }] = listOf("no files")
+                            RepoPaths.Kind.MISSING -> entries[path] = documentLines(coverage, path)
+                            RepoPaths.Kind.OTHER -> entries[path] = documentLines(coverage, path, inScope = false)
+                        }
+                    }
+                }
+            }
+        }
+        entries.forEach { (path, lines) ->
+            listLine(printable(path))
+            lines.forEach { listLine("  $it") }
+        }
+        return EXIT_OK
+    }
+
+    private fun documentLines(
+        coverage: OkfCoverage,
+        file: String,
+        inScope: Boolean = coverage.requiresDocument(file),
+    ): List<String> {
+        val documents = coverage.documentsFor(file)
+        val closing = when {
+            documents.any { it.reason == null } -> null
+            inScope -> "no document counts; docs_required_for asks for one"
+            documents.isEmpty() -> "no document"
+            else -> null
+        }
+        return documents.map { (doc, reason) ->
+            printable(doc) + reason?.let { " (does not count for docs_required_for: $it)" }.orEmpty()
+        } + listOfNotNull(closing)
+    }
+
+    private fun coverage(repo: File, bundle: File, config: OkfConfig): OkfCoverage {
+        val version = OkfBundle.version(bundle)
+        return OkfCoverage(
+            config.docsRequiredFor,
+            config.docsRequiredExcept,
+            bundlePath(repo, bundle),
+            documents(bundle, version) { readDocument(repo, it) },
+            version,
+        )
+    }
+
+    private fun readDocument(repo: File, file: File): String =
+        try {
+            file.readText(Charsets.UTF_8)
+        } catch (e: IOException) {
+            throw OkfException("cannot read ${printable(file.relativeTo(repo).invariantSeparatorsPath)}: ${printable(reason(e))}")
+        }
+
+    private fun files(repo: File): Set<String> = RepoIndex.fromDisk(repo, OkfGit.listFiles(repo)).files
+
+    private fun bundlePath(repo: File, bundle: File) = bundle.relativeTo(repo).invariantSeparatorsPath
+
+    // Not `println`: its CR LF on Windows would stay in the paths of a list piped into a POSIX tool.
+    private fun listLine(line: String) = out.print(line + "\n")
 
     private fun docsRequired(
         repo: File,
@@ -406,6 +505,9 @@ class OkfCli(
             |  check     validate frontmatter, generated indexes and code references in doc bodies
             |  impact    report docs whose code_paths match changed code but were neither updated nor acknowledged;
             |            with docs_required_for in okf.yaml, also changed code that no document covers
+            |  undocumented
+            |            list the files under docs_required_for in okf.yaml that no document covers
+            |  docs      list the documents whose code_paths match each file, or each file under a directory
             |  xcheck    check the hub and its satellites together (run in the hub): cross-repo code references,
             |            hub:/repos: links, drift of hub records, satellite index URLs
             |  version   print the tool version
@@ -415,6 +517,7 @@ class OkfCli(
             |            absent (from a release jar)
             |
             |Options (boolean flags: bare = true, or =true|false):
+            |  <path>...                   files or directories, from the repo root or absolute          [docs, required]
             |  --repo=<dir>                git work-tree root holding okf.yaml (init writes it there)    [all but version]
             |                              (default: working directory)
             |  --strict                    files without frontmatter are failures                        [check]

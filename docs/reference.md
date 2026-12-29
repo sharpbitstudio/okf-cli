@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: "okf CLI reference"
-description: "The okf CLI (commands, options, exit codes), the okf.yaml schema, the rule for code that needs a document (docs_required_for), the bundle rules the tool enforces in multi-repo setups, how the rules of OKF 0.2 and 0.3 bundles differ and how to move a bundle to 0.3, the hub's cross-repo check (xcheck), starting a bundle and writing the launcher (init, wrapper), how to run the tool, and the compatibility contract."
+description: "The okf CLI (commands, options, exit codes), the okf.yaml schema, the rule for code that needs a document (docs_required_for), how to list the code without a document and the documents of a file (undocumented, docs), the bundle rules the tool enforces in multi-repo setups, how the rules of OKF 0.2 and 0.3 bundles differ and how to move a bundle to 0.3, the hub's cross-repo check (xcheck), starting a bundle and writing the launcher (init, wrapper), how to run the tool, and the compatibility contract."
 tags: [okf, cli, okf-yaml, okf-version, satellite-note, xcheck, init, wrapper, compatibility, reference]
 code_paths: ["src/main/kotlin/com/sharpbitstudio/okf/**"]
 ---
@@ -19,7 +19,14 @@ okf-cli builds one CLI, `okf`, for OKF (Open Knowledge Format) docs bundles, v0.
   `okf.yaml`, it also reports changed code that no document covers
   ([Code that needs a document](#code-that-needs-a-document)).
 
-A fourth command, `okf xcheck`, runs in the hub and checks the hub and its satellites together
+Two commands only list, and change nothing:
+
+- `okf undocumented` lists the files under `docs_required_for` that no document covers
+  ([Listing code without a document](#listing-code-without-a-document-okf-undocumented));
+- `okf docs <path>...` lists the documents whose `code_paths` match a file, or each file under a directory
+  ([The documents of a file](#the-documents-of-a-file-okf-docs)).
+
+`okf xcheck` runs in the hub and checks the hub and its satellites together
 ([Cross-repo check](#cross-repo-check-xcheck)). `okf version` prints `okf-cli <version>`. `okf init` starts a
 bundle: it writes `okf.yaml`, the bundle-root `<docs_root>/index.md` and the launcher
 ([Starting a bundle](#starting-a-bundle-okf-init)). `okf wrapper` writes or refreshes the launcher `okfw`, which runs
@@ -29,13 +36,14 @@ How to write `code_paths` globs, code references and `Docs-Impact:` trailers is 
 
 Documentation can be spread over several repos (a federation): one **hub** repo holds the Feature Records, and
 **satellite** repos hold `Satellite Note`s that belong to a feature recorded in the hub. A single repo needs none
-of this: it uses `index`, `check` and `impact` and leaves `hub_repo` and `satellites` out of its `okf.yaml`.
+of this: it uses the commands above except `xcheck` and leaves `hub_repo` and `satellites` out of its `okf.yaml`.
 
 ## CLI
 
 ```
-okf <index|check|impact|xcheck|version|init|wrapper> [options] (--help / -h anywhere: print the usage)
+okf <index|check|impact|undocumented|docs|xcheck|version|init|wrapper> [options] (--help / -h anywhere: print the usage)
 
+  <path>...                files or directories, from the repo root or absolute         [docs, required]
   --repo=<dir>             git work-tree root holding okf.yaml (init writes it there)   [all but version]
                            (default: working directory)
   --strict                 files without frontmatter are failures                       [check]
@@ -62,8 +70,8 @@ okf <index|check|impact|xcheck|version|init|wrapper> [options] (--help / -h anyw
 
 Boolean flags are `--flag` (true) or `--flag=true|false`; any other value is a usage error. Value
 options take `--opt=<value>` or `--opt <value>` (the space form never takes a value starting with `--`).
-An option that does not apply to the command is a usage error too. `--repo` must be the git work-tree
-root (`git rev-parse --show-toplevel`), not a directory below it.
+An option that does not apply to the command is a usage error too. Only `docs` takes paths, before or after its options.
+`--repo` must be the git work-tree root (`git rev-parse --show-toplevel`), not a directory below it.
 
 Exit codes: `0` OK, `1` findings that fail under the given strictness (or the command could not
 complete, e.g. broken frontmatter for `index`, git not runnable), `2` usage, `--repo` or `okf.yaml` error.
@@ -71,8 +79,12 @@ For `xcheck`, `0` also covers drift warnings only, and `2` also a missing or mis
 For `init`, `1` means a conflict, a Markdown file in the docs root that cannot be read, or a failed write (nothing
 is left written), and `2` also an invalid `--name`, `--docs-root` (including the control-character and
 trailing-dot/blank rule) or `--index-command`. For `wrapper`, `1` means a file in the way that is not an okf-cli
-launcher (nothing written) or a failed write.
-Info lines and annotations go to stdout, warnings and failures to stderr. Under GitHub Actions
+launcher (nothing written) or a failed write. For `undocumented`, `0` also covers files without a document, `1` also
+means that a glob of `docs_required_for` matches no file, and `2` also an `okf.yaml` without `docs_required_for`. For
+`docs`, `0` also covers files without a document, and `2` also a path that it cannot take. For both, `1` also means a
+document that cannot be read.
+Info lines and annotations go to stdout, warnings and failures to stderr. One summary goes to stderr too, the one of
+`okf undocumented`, so that its stdout holds only the list. Under GitHub Actions
 (`GITHUB_ACTIONS=true`) the code-reference findings of `check` and the findings of `impact` are also printed as
 `::warning` / `::error` workflow commands, GitHub's annotation format: a code-reference finding names the file and
 the line of the reference, an impact finding the document it is about and line 1, or, for code without a document, the
@@ -145,6 +157,41 @@ Every command:
 - under GitHub Actions, each finding also as an annotation with the title `OKF docs impact` (`::warning`, `::error`
   with `--impact-strict`), and without `--impact-strict` a base or merge-base that cannot be found also as a
   `::warning` annotation with that title.
+
+`okf undocumented` ([Listing code without a document](#listing-code-without-a-document-okf-undocumented)):
+
+- one line per file without a document on stdout, its path and nothing else, sorted by UTF-16 code unit;
+- then, on stderr, `okf undocumented: U of F files under docs_required_for have no document.`, also when `U` or `F` is
+  0;
+- when a glob of `docs_required_for` matches no file, the list on stdout, and instead of that line one block on stderr
+  (exit `1`): `okf undocumented found N problem(s):`, then for each such glob the line of `okf check`,
+  `  - okf.yaml: docs_required_for '<glob>' matches no file in the repo`;
+- `okf undocumented: okf.yaml has no docs_required_for` on stderr (exit `2`), also for an empty list.
+
+`okf docs` ([The documents of a file](#the-documents-of-a-file-okf-docs)), on stdout:
+
+- one line `<path>` per file, sorted by UTF-16 code unit, each path once, and below it:
+  - `  <doc>` for each document that counts, sorted by path;
+  - `  <doc> (does not count for docs_required_for: <reason>)` for each other one, sorted by path; the reasons are those
+    of `okf impact`;
+  - `  no document counts; docs_required_for asks for one` when no document counts and the path is in the scope of
+    `docs_required_for`;
+  - `  no document` when none matches and the path is not in that scope (with no `docs_required_for`, no path is);
+- `<path>`, then `  no files`, for a directory without a file to list (the repo root is shown as `.`);
+- `<path>`, then `  in the docs bundle`, for a path in the docs root, a directory too;
+- an error (exit `2`) goes to stderr, before anything is printed:
+  - ``okf: <path> is required for `okf docs` ``, then the usage text
+  - `okf docs: a path must not be empty`
+  - `okf docs: '<path>' is a pattern; pass files or directories` (it holds `*` or `?` and names nothing in the repo)
+  - `okf docs: '<path>' is not a valid path` (the operating system or the Java version does not allow it)
+  - `okf docs: '<path>' is outside the repository`
+
+  An error in one path stops the whole command, so nothing is printed for the others.
+
+Both commands stop with `okf <command>: cannot read <path>: <reason>` on stderr (exit `1`), before anything is printed
+on stdout, when a document cannot be read. They end every line on stdout with LF on every system, so that a list can be
+piped into another tool. Control characters and line separators in a path are shown as `\uNNNN`. Such a path is for
+reading: it cannot be passed back to a command.
 
 `okf xcheck` ([Cross-repo check](#cross-repo-check-xcheck)), where `<counts>` is
 `R repos checked, <refs>, U references to non-federated repos not checked, S Satellite Notes linked to F Feature Records`
@@ -391,8 +438,66 @@ trailers and documents, which do not change.
 `okf check` reports a glob of `docs_required_for` that matches no file as a problem
 (`okf.yaml: docs_required_for '<glob>' matches no file in the repo`), since a renamed source directory would otherwise
 turn the rule off unseen; it does not report such a glob of `docs_required_except`. The files that have no document yet
-are only counted in an info line. `okf index` and `okf xcheck` do nothing with the two keys. What to do with a finding
-is in [authoring.md](authoring.md#code-that-needs-a-document).
+are only counted in an info line; `okf undocumented` lists them. `okf index` and `okf xcheck` do nothing with the two
+keys. What to do with a finding is in [authoring.md](authoring.md#code-that-needs-a-document).
+
+### Listing code without a document (`okf undocumented`)
+
+`okf undocumented` prints the files that `okf check` only counts: those in the scope of `docs_required_for` that no
+document covers. The numbers in its summary are the ones of `okf check`. It needs okf-cli 1.3.0 or later, like
+`okf docs`.
+
+- It reports and never gates: the exit code is `0` with files in the list too. `1` means that the list may be
+  incomplete, because a glob of `docs_required_for` matches no file, for example after a directory was renamed.
+- It validates nothing else. A document with invalid frontmatter covers nothing, and only `okf check` says why, so run
+  `okf check` first.
+- `okf docs <path>` says why a document that matches a listed file does not count.
+
+### The documents of a file (`okf docs`)
+
+`okf docs <path>...` prints, for each file, every document whose `code_paths` match it. It works without
+`docs_required_for` too. For example, `okf docs src/pay/New.kt src/pay/Card.kt` prints:
+
+```text
+src/pay/Card.kt
+  docs/guides/PAY.md
+  docs/adr/ADR-007-pay.md (does not count for docs_required_for: type is ADR)
+src/pay/New.kt
+  no document counts; docs_required_for asks for one
+```
+
+"Does not count" speaks only of `docs_required_for`. An ADR or a draft that matches is still worth reading before the
+file is changed, and `okf impact` still asks for its update; only a deprecated document is left out there.
+
+| Path | Meaning |
+|---|---|
+| relative | from the repo root (`--repo`), not from the working directory; `.`, `..`, a trailing `/` and, on Windows, `\` are resolved from the text alone |
+| absolute | accepted inside the repo; the repo root is found also through a link to it, a Windows short name or a drive letter in the other case; links below the root are not followed |
+| a directory | every file under it that git tracks, or that is untracked and not ignored, and that is on disk, without the docs bundle; `.` is the whole repo |
+| in the docs root | not looked up, so a list of changed files needs no filtering |
+| exists, but is not such a file: git ignores it, it lies in a submodule, or it is a link to a directory | the documents that match it; it is never in the scope of `docs_required_for` |
+| does not exist, or lies below a link in the repo | answered like a file: the documents that would match it, and whether `docs_required_for` would ask for one; git's ignore rules and submodules are not applied to it |
+
+Paths are compared case-sensitively, like `code_paths`, on Windows too: a name in the wrong case is answered like one
+that does not exist. Globs are not accepted: pass a directory. A file name that starts with `-` is passed as `./-name`.
+
+To ask about the tracked files that changed since `<base>`, run this from the repo root:
+
+```bash
+git diff --name-only --no-renames --line-prefix=./ -z <base> | xargs -0 -r ./okfw docs
+```
+
+Untracked files are not in this list. Deleted files are, and are answered like any path that does not exist.
+`--no-renames` keeps the old path of a renamed file, `--line-prefix=./` protects names that start with `-`, `-z` keeps
+git from quoting unusual names, and `-r` runs nothing when the list is empty.
+
+On Windows, three things happen outside okf:
+
+- Java expands `*` and `?` in the last part of an argument before okf sees it, also when it was quoted in Git Bash or
+  PowerShell. It looks in the working directory, but okf reads the names it finds from the repo root, so from another
+  working directory the answer is about other paths. Pass a directory instead.
+- Characters that the system code page does not have reach Java as `?`. Pass the directory of such a file instead.
+- PowerShell reads the output of okf with the code page of the console, unless `[Console]::OutputEncoding` is UTF-8.
 
 ## OKF versions
 
@@ -674,13 +779,13 @@ change how git reads paths (`GIT_LITERAL_PATHSPECS`, `GIT_GLOB_PATHSPECS`, `GIT_
 
 - Semver. From **1.0.0 final**, within a major: for the same repository content, `okf.yaml`, command-line flags,
   git state and clock (`stale_after`), the findings, exit codes and generated indexes stay identical. New
-  behaviour arrives only behind new optional keys and newly supported OKF versions; bug fixes are listed in
-  `CHANGELOG.md`. Pre-releases are exempt. The guarantee covers, for every command, bundles that declare a version the
-  release supports ([OKF versions](#okf-versions)).
+  behaviour arrives only behind new optional keys, as new commands and with newly supported OKF versions; bug fixes are
+  listed in `CHANGELOG.md`. Pre-releases are exempt. The guarantee covers, for every command, bundles that declare a
+  version the release supports ([OKF versions](#okf-versions)).
 - For message text, "identical" covers what the tool writes itself: every finding, the console lines (summary
-  lines, the `OKF …` info and warning lines, the `found N problem(s)` blocks), the `okf.yaml` and command-line
-  error messages (`okf <command>: …`, `okf: …`), the `::warning` / `::error` annotations with their titles, and
-  the `xcheck --report` Markdown. Three things are outside it:
+  lines, the lists of `okf undocumented` and `okf docs`, the `OKF …` info and warning lines, the `found N problem(s)`
+  blocks), the `okf.yaml` and command-line error messages (`okf <command>: …`, `okf: …`), the `::warning` / `::error`
+  annotations with their titles, and the `xcheck --report` Markdown. Three things are outside it:
   - text passed through from elsewhere: the YAML parser's description of a syntax error (what follows
     `does not parse:`) and the type name it reports in `must be a YAML mapping, got …`, git's own error output
     (what follows `git <command> failed (exit N) in <dir>:` and `git check-ignore gave an unexpected answer in

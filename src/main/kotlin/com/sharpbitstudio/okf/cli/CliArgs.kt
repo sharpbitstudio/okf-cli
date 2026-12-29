@@ -7,6 +7,8 @@ enum class Command(val cliName: String, val options: Set<String>) {
     INDEX("index", setOf(CliArgs.REPO)),
     CHECK("check", setOf(CliArgs.REPO, CliArgs.STRICT, CliArgs.REFS_STRICT, CliArgs.CODE_PATHS_REQUIRED)),
     IMPACT("impact", setOf(CliArgs.REPO, CliArgs.BASE, CliArgs.IMPACT_STRICT)),
+    UNDOCUMENTED("undocumented", setOf(CliArgs.REPO)),
+    DOCS("docs", setOf(CliArgs.REPO)),
     XCHECK("xcheck", setOf(CliArgs.REPO, CliArgs.WORKSPACE, CliArgs.REPORT)),
     VERSION("version", emptySet()),
     INIT("init", setOf(CliArgs.REPO, CliArgs.NAME, CliArgs.DOCS_ROOT, CliArgs.INDEX_COMMAND, CliArgs.ADOPT, CliArgs.LAUNCHER)),
@@ -17,8 +19,9 @@ enum class Command(val cliName: String, val options: Set<String>) {
 class UsageException(message: String) : RuntimeException(message)
 
 /**
- * A parsed command line: `okf <index|check|impact|xcheck|version|init|wrapper> [options]`. Boolean flags are `--flag`
- * (= true) or `--flag=true|false` (strictly — a typo such as `--strict=ture` is a usage error).
+ * A parsed command line: `okf <index|check|impact|undocumented|docs|xcheck|version|init|wrapper> [options]`, for `docs`
+ * with one or more paths. Boolean flags are `--flag` (= true) or `--flag=true|false` (strictly — a typo such as
+ * `--strict=ture` is a usage error).
  * Value options take `--opt=<value>` or `--opt <value>`
  * (the space form never takes a value starting with `--`; an empty value needs the `=` form or an empty argument).
  */
@@ -46,6 +49,7 @@ data class CliArgs(
     val adopt: Boolean = false,
     /** `--launcher` (`init`, default `true`): also write the launcher `okfw` / `okfw.cmd`, its pin and `.gitattributes`. */
     val launcher: Boolean = true,
+    val paths: List<String> = emptyList(),
 ) {
     companion object {
         const val REPO = "--repo"
@@ -68,14 +72,18 @@ data class CliArgs(
         /** Parses [args]; a relative `--repo`, `--workspace` or `--report` resolves against [cwd]. Throws [UsageException]. */
         fun parse(args: List<String>, cwd: File): CliArgs {
             var command: Command? = null
+            val paths = mutableListOf<String>()
             val values = linkedMapOf<String, String>()
             var i = 0
             while (i < args.size) {
                 val arg = args[i++]
                 if (!arg.startsWith("--")) {
-                    if (command != null) throw UsageException("unexpected argument '$arg'")
-                    command = Command.entries.firstOrNull { it.cliName == arg }
-                        ?: throw UsageException("unknown command '$arg' (expected one of ${Command.entries.joinToString(", ") { it.cliName }})")
+                    when (command) {
+                        null -> command = Command.entries.firstOrNull { it.cliName == arg }
+                            ?: throw UsageException("unknown command '$arg' (expected one of ${Command.entries.joinToString(", ") { it.cliName }})")
+                        Command.DOCS -> paths += arg
+                        else -> throw UsageException("unexpected argument '$arg'")
+                    }
                     continue
                 }
                 val name = arg.substringBefore('=')
@@ -101,6 +109,7 @@ data class CliArgs(
             val repo = file(REPO) ?: cwd
             val workspace = file(WORKSPACE)
             if (cmd == Command.XCHECK && workspace == null) throw UsageException("$WORKSPACE=<dir> is required for `okf ${cmd.cliName}`")
+            if (cmd == Command.DOCS && paths.isEmpty()) throw UsageException("<path> is required for `okf ${cmd.cliName}`")
             fun flag(name: String, default: Boolean = false): Boolean {
                 val raw = values[name] ?: return default
                 return raw.toBooleanStrictOrNull() ?: throw UsageException("$name must be 'true' or 'false', got '$raw'")
@@ -120,6 +129,7 @@ data class CliArgs(
                 indexCommand = values[INDEX_COMMAND],
                 adopt = flag(ADOPT),
                 launcher = flag(LAUNCHER, default = true),
+                paths = paths,
             )
         }
     }

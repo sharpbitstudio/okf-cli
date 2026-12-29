@@ -201,6 +201,24 @@ class OkfCoverageTest {
     }
 
     @Test
+    fun `the documents of a file, the ones that count first, each group by path`() {
+        val docs = listOf(
+            RefDoc("z.md", document()),
+            RefDoc("c.md", document(type = "Plan")),
+            RefDoc("other.md", document(globs = "[\"lib/**\"]")),
+            RefDoc("b.md", document()),
+            RefDoc("a.md", document(extra = "status: draft\n")),
+            RefDoc("invalid.md", "---\ntype: [\n$GLOBS---\ntext\n"),
+        )
+        val coverage = OkfCoverage(emptyList(), emptyList(), "docs", docs)
+        assertEquals(
+            listOf("docs/b.md" to null, "docs/z.md" to null, "docs/a.md" to "status is draft", "docs/c.md" to "type is Plan"),
+            coverage.documentsFor(FILE).map { it.doc to it.reason },
+        )
+        assertEquals(emptyList<OkfCoverage.MatchingDocument>(), coverage.documentsFor("src/test/B.kt"))
+    }
+
+    @Test
     fun `long bodies without text are read in linear time and without recursion`() {
         val n = 200_000
         val bodies = mapOf(

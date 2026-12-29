@@ -193,9 +193,7 @@ object OkfChecker {
         var undocumented = emptyList<String>()
         if (refs != null && config.docsRequiredFor.isNotEmpty()) {
             val coverage = OkfCoverage(config.docsRequiredFor, config.docsRequiredExcept, refs.bundlePath, refDocs, version)
-            coverage.unmatched(refs.index.files).forEach {
-                problems += "${OkfConfig.FILE_NAME}: ${OkfConfig.DOCS_REQUIRED_FOR} '${printable(it)}' matches no file in the repo"
-            }
+            problems += coverage.unmatchedProblems(refs.index.files)
             required = refs.index.files.filter(coverage::requiresDocument)
             undocumented = required.filterNot(coverage::isCovered)
         }
