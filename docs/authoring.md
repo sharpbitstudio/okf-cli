@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: "Writing documents for the okf checks"
-description: "How to write documents that okf check and okf impact accept: the frontmatter, code_paths and its glob syntax, code references in the body and how to opt a line out, Docs-Impact commit trailers (grammar, document IDs, which commits a trailer covers), code that needs a document (docs_required_for: which documents count, what to do with a finding), and the steps for a first document and for ADRs. Read it before writing or changing a document, or when okf check or okf impact reports a finding about one."
+description: "How to write documents that okf check and okf impact accept: the frontmatter, code_paths and its glob syntax, code references in the body and how to opt a line out, Docs-Impact commit trailers (grammar, document IDs, which commits a trailer covers), code that needs a document (docs_required_for: which documents count, how to list the files without one, what to do with a finding), and the steps for a first document and for ADRs. Read it before writing or changing a document, or when okf check or okf impact reports a finding about one."
 tags: [authoring, frontmatter, code-paths, globs, code-references, docs-impact, adr]
 code_paths: ["src/main/kotlin/com/sharpbitstudio/okf/OkfBundle.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfCodePaths.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfCoreSchema.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfCoverage.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfFrontmatter.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfGit.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfGlob.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfImpact.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfMarkdown.kt", "src/main/kotlin/com/sharpbitstudio/okf/OkfRefChecker.kt", "src/main/kotlin/com/sharpbitstudio/okf/RepoIndex.kt"]
 ---
@@ -429,6 +429,22 @@ docs_required_except: ["**/package-info.java"]
 
 The keys need okf-cli 1.2.0 or later (`./okfw --update 1.2.0`). In a federation, update the hub first: an older hub
 rejects the `okf.yaml` of a repository that uses them.
+
+### Finding the documents of a file, and the files without one
+
+Before you change a file, ask which documents speak about it, and read them (okf-cli 1.3.0 or later):
+
+```bash
+./okfw docs src/main/java/com/example/billing/InvoiceBuilder.java
+```
+
+`okf docs` takes files and directories, and names every document whose `code_paths` match, also for a repository without
+`docs_required_for`. A document that "does not count for docs_required_for", such as an ADR, still matters: read it, and
+expect `okf impact` to ask for its update when the file changes (a deprecated document excepted).
+
+`./okfw undocumented` lists every file in scope that has no document yet, the ones that `okf check` counts. Run
+`okf check` first: a document with invalid frontmatter covers nothing, and only `okf check` says why. The output of both
+commands is described in [reference.md](reference.md#listing-code-without-a-document-okf-undocumented).
 
 ### Which documents count
 

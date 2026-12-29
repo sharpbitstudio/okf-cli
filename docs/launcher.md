@@ -297,11 +297,14 @@ launcher deletes it and tries to download. The layout of the cache is not part o
   directory someone else controls.
 - Arguments pass through `cmd`, which cannot carry a double quote inside an argument; and the shell of Git for
   Windows expands `*` and `?` and removes single quotes in arguments it receives from Windows programs. okf-cli's
-  options need none of these. PowerShell drops an empty argument before `okfw.cmd` sees it: write `--base=` (one
-  argument), not `--base ''`.
+  options need none of these, but the paths of `okf docs` can: a pattern arrives there as the files it matches, and a
+  file name with a single quote arrives changed. For a name with a single quote use Git Bash or the jar. Java on Windows
+  expands `*` and `?` as well, in Git Bash and with the jar too, so pass `okf docs` a directory, not a pattern
+  ([reference.md](reference.md#the-documents-of-a-file-okf-docs)). PowerShell drops an empty argument before `okfw.cmd`
+  sees it: write `--base=` (one argument), not `--base ''`.
 - `okfw.cmd` passes its arguments on as `%*`, so `cmd` interprets `&`, `|`, `<`, `>`, `^` and `%VAR%` in an argument
-  (a `&` starts another command). Never pass untrusted values, such as branch names or pull request titles, through
-  `okfw.cmd`; run `sh okfw …` or the jar instead.
+  (a `&` starts another command). Never pass untrusted values, such as branch names, pull request titles or file names
+  from someone else's branch (`okf docs`), through `okfw.cmd`; run `sh okfw …` or the jar instead.
 - The shell of Git for Windows rewrites an argument that looks like a POSIX path (`--opt=/x`, `/x`) into a Windows
   path before Java sees it. okf-cli takes Windows paths: write `--repo=C:/work/repo`, not `--repo=/c/work/repo`.
 - `okf wrapper` may replace `okfw` and `okfw.cmd` while they run: `okfw` is one function called on its last line,

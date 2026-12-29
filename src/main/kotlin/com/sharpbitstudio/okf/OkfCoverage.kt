@@ -10,6 +10,9 @@ class OkfCoverage(
     /** [doc] is repo-relative. */
     data class NearMiss(val doc: String, val reason: String)
 
+    /** [doc] is repo-relative; [reason] says why the document does not count, `null` when it does. */
+    data class MatchingDocument(val doc: String, val reason: String?)
+
     private class Document(val path: String, val globs: List<OkfGlob>, val problem: String?) {
         fun matches(file: String) = globs.any { it.matches(file) }
     }
@@ -26,11 +29,19 @@ class OkfCoverage(
     fun nearMisses(file: String): List<NearMiss> =
         documents.mapNotNull { doc -> doc.problem?.takeIf { doc.matches(file) }?.let { NearMiss(doc.path, it) } }
 
+    fun documentsFor(file: String): List<MatchingDocument> =
+        documents.filter { it.matches(file) }.map { MatchingDocument(it.path, it.problem) }.sortedBy { it.reason != null }
+
     /** The `docs_required_for` globs that match none of [files], exceptions left aside. */
     fun unmatched(files: Collection<String>): List<String> {
         val code = files.filter(::isCode)
         return requiredFor.filter { glob -> code.none(glob::matches) }.map { it.pattern }
     }
+
+    internal fun unmatchedProblems(files: Collection<String>): List<String> =
+        unmatched(files).map {
+            "${OkfConfig.FILE_NAME}: ${OkfConfig.DOCS_REQUIRED_FOR} '${OkfRefChecker.printable(it)}' matches no file in the repo"
+        }
 
     private fun isCode(file: String) = file != bundlePath && !file.startsWith("$bundlePath/")
 

@@ -82,6 +82,22 @@ class CliArgsTest {
     }
 
     @Test
+    fun `docs takes paths before, between and after options`() {
+        val args = parse("docs", "src/A.kt", "--repo", "sub", "", "-x", "docs", "last")
+        assertEquals(Command.DOCS, args.command)
+        assertEquals(cwd.resolve("sub").absoluteFile.normalize(), args.repo)
+        assertEquals(listOf("src/A.kt", "", "-x", "docs", "last"), args.paths)
+        assertEquals(listOf("check"), parse("--repo=sub", "docs", "check").paths)
+        assertEquals(emptyList<String>(), parse("undocumented").paths)
+        assertUsage("<path> is required for `okf docs`", "docs")
+        assertUsage("<path> is required for `okf docs`", "docs", "--repo", "src")
+        assertUsage("unknown option '--name-of-a-file'", "docs", "--name-of-a-file")
+        assertUsage("--strict does not apply to `okf docs`", "docs", "a", "--strict")
+        assertUsage("--base does not apply to `okf undocumented`", "undocumented", "--base=main")
+        Command.entries.filter { it != Command.DOCS }.forEach { assertUsage("unexpected argument 'a'", it.cliName, "a") }
+    }
+
+    @Test
     fun `bad command lines are usage errors`() {
         assertUsage("no command given", "--strict")
         assertUsage("unknown command 'lint'", "lint")

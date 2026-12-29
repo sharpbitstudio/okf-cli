@@ -66,6 +66,9 @@ class OkfCliMessagesTest {
                 "  check     validate frontmatter, generated indexes and code references in doc bodies\n" +
                 "  impact    report docs whose code_paths match changed code but were neither updated nor acknowledged;\n" +
                 "            with docs_required_for in okf.yaml, also changed code that no document covers\n" +
+                "  undocumented\n" +
+                "            list the files under docs_required_for in okf.yaml that no document covers\n" +
+                "  docs      list the documents whose code_paths match each file, or each file under a directory\n" +
                 "  xcheck    check the hub and its satellites together (run in the hub): cross-repo code references,\n" +
                 "            hub:/repos: links, drift of hub records, satellite index URLs\n" +
                 "  version   print the tool version\n" +
@@ -75,6 +78,7 @@ class OkfCliMessagesTest {
                 "            absent (from a release jar)\n" +
                 "\n" +
                 "Options (boolean flags: bare = true, or =true|false):\n" +
+                "  <path>...                   files or directories, from the repo root or absolute          [docs, required]\n" +
                 "  --repo=<dir>                git work-tree root holding okf.yaml (init writes it there)    [all but version]\n" +
                 "                              (default: working directory)\n" +
                 "  --strict                    files without frontmatter are failures                        [check]\n" +
@@ -124,7 +128,7 @@ class OkfCliMessagesTest {
             { assertEquals("okf: unexpected argument 'extra'", usageError("check", "extra"), "CliArgs#1") },
             {
                 assertEquals(
-                    "okf: unknown command 'bogus' (expected one of index, check, impact, xcheck, version, init, wrapper)",
+                    "okf: unknown command 'bogus' (expected one of index, check, impact, undocumented, docs, xcheck, version, init, wrapper)",
                     usageError("bogus"),
                     "CliArgs#2",
                 )
@@ -137,6 +141,7 @@ class OkfCliMessagesTest {
             { assertEquals("okf: --repo must not be empty", usageError("check", "--repo="), "CliArgs#8") },
             { assertEquals("okf: --workspace=<dir> is required for `okf xcheck`", usageError("xcheck"), "CliArgs#9") },
             { assertEquals("okf: --strict must be 'true' or 'false', got 'yes'", usageError("check", "--strict=yes"), "CliArgs#10") },
+            { assertEquals("okf: <path> is required for `okf docs`", usageError("docs"), "CliArgs#11") },
         )
     }
 

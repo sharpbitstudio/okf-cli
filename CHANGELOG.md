@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- Two new commands that only read. `okf undocumented` lists the files under `docs_required_for` that no document covers,
+  one path per line on stdout, with a summary on stderr. It exits with `0` also when there are such files, with `1` when
+  a glob of `docs_required_for` matches no file, and with `2` when `okf.yaml` has no `docs_required_for`.
+  `okf docs <path>...` lists, for each file or each file under a directory, the documents whose `code_paths` match it,
+  and says which of them do not count for `docs_required_for` and why; it works without that key too. It exits with `0`,
+  or with `2` for a path outside the repository, an empty or invalid one, or a pattern. Both exit with `1` when a
+  document cannot be read. `docs/reference.md` describes both.
+
+  Nothing changes for the other commands, except that the usage text and the list of commands in the message about an
+  unknown command name the two new ones.
+- Kotlin API: `Command.UNDOCUMENTED`, `Command.DOCS`, `OkfCoverage.documentsFor` and `OkfCoverage.MatchingDocument` are
+  new, and `CliArgs` has the new last parameter `paths` with a default. Calls compile without a change; a `when` over
+  `Command` without an `else` needs the two new branches, and a callable reference to the constructor of `CliArgs` has
+  the new parameter. Code compiled against an earlier version has to be compiled again.
+
 ## 1.2.0 — 2026-12-27
 
 A repository can now require documents for its code: with the new optional key `docs_required_for` in `okf.yaml`,

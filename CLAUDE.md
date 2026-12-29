@@ -2,6 +2,7 @@
 
 `okf-cli` builds `okf`, a Kotlin CLI that keeps an OKF (Open Knowledge Format) v0.2 or v0.3 docs bundle (its
 root `index.md` declares the version) consistent with the code: `okf index|check|impact` work on one repo's bundle,
+`okf undocumented` lists the code without a document and `okf docs <path>...` the documents of a file,
 `okf xcheck` checks a hub repo and its satellites together, `okf init` writes `okf.yaml` and the bundle root for
 a new bundle, `okf wrapper` writes the launcher `okfw` (`launcher/`, embedded in the jar) that runs the version a
 repo pins, `okf version` prints `okf-cli <version>`. Documentation lives in the repo's own OKF bundle:
@@ -64,8 +65,8 @@ java -jar build/libs/okf-cli-<version>-all.jar version
 
 - Semver. From **1.0.0 final**, within a major: for the same repository content, `okf.yaml`, command-line flags,
   git state and clock (`stale_after`), the findings, exit codes and generated indexes stay identical, for bundles
-  that declare an OKF version the release supports. New behaviour arrives only behind new optional keys and newly
-  supported OKF versions; bug fixes are listed in `CHANGELOG.md`. Pre-releases are exempt.
+  that declare an OKF version the release supports. New behaviour arrives only behind new optional keys, as
+  new commands and with newly supported OKF versions; bug fixes are listed in `CHANGELOG.md`. Pre-releases are exempt.
 - Message text: what the tool writes itself is covered; text passed through from the YAML parser, git or the
   operating system, lists of allowed values (they grow) and the usage text are not. Details in `docs/reference.md`.
 - The file name `okf.yaml` and the keys `repo`, `hub_repo`, `satellites` never change (tooling built around
