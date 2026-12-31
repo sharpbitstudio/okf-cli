@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 — 2026-12-31
+
+Two new commands that only read: `okf undocumented` lists the files under `docs_required_for` that have no document,
+and `okf docs <path>...` names the documents that speak about a file, to be read before the file is changed. There are
+no new `okf.yaml` keys or command-line flags. The findings, exit codes and generated indexes of the other commands are
+the same as in 1.2.0; two texts differ, which the first entry names. A repository takes the release with
+`./okfw --update 1.3.0`; the launcher is the same as in every release since 1.0.0, so in a repository set up with one of
+them only the pin file changes. The GitHub Actions are the same as in every release since 1.0.1, so a workflow needs no
+new `uses:` reference; the xcheck action runs the version the hub pins. Code that uses the jar as a Kotlin library has
+to be compiled again.
 
 - Two new commands that only read. `okf undocumented` lists the files under `docs_required_for` that no document covers,
   one path per line on stdout, with a summary on stderr. It exits with `0` also when there are such files, with `1` when
