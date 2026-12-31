@@ -235,12 +235,12 @@ class LauncherNetworkTest {
 
     private companion object {
         /** The latest published release. */
-        const val VERSION = "1.2.0"
-        const val SHA256 = "707f43cfc6a9f38e05717ba0f01d27fe603659a13ca30d21e18e2afe8fa65b96"
+        const val VERSION = "1.3.0"
+        const val SHA256 = "c71438b61f8be1d56d642550bbe8c525af07437037257684393f4f1bd8b290d2"
 
         /** The published release before [VERSION]: the starting point of the update case. */
-        const val PREVIOUS_VERSION = "1.1.0"
-        const val PREVIOUS_SHA256 = "e478f95ad4652876ba8502fee6c36404d46ae2ae0a23ba4ade79e26e9c0eb889"
+        const val PREVIOUS_VERSION = "1.2.0"
+        const val PREVIOUS_SHA256 = "707f43cfc6a9f38e05717ba0f01d27fe603659a13ca30d21e18e2afe8fa65b96"
 
         /** A published release without `okf wrapper`. */
         const val ALPHA_VERSION = "1.0.0-alpha.1"
